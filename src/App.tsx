@@ -14,6 +14,7 @@ import {
   mondayOfWeek,
   nextReadingDay,
   nextRecurrenceDate,
+  parseISODate,
   parseNumberInput,
   todayISO,
   type MeterKind,
@@ -912,6 +913,9 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
   const [recordedBy, setRecordedBy] = useState('');
   const [notes, setNotes] = useState('');
   const [filter, setFilter] = useState<'alle' | MeterKind>('alle');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportOk, setExportOk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -965,6 +969,102 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
       .eq('id', reading.id);
     if (err) window.alert(err.message);
     await data.reload();
+  }
+
+  async function exportExcel() {
+    setExportError(null);
+    setExportOk(null);
+    if (data.readings.length === 0) {
+      setExportError('Er zijn nog geen meteropnames om te exporteren. Voer eerst een opname in.');
+      return;
+    }
+    setExporting(true);
+    try {
+      // Pas laden bij exporteren, zodat de planner zelf licht blijft.
+      const { default: writeXlsxFile } = await import('write-excel-file/browser');
+      const sorted = [...data.readings].sort(
+        (a, b) =>
+          a.reading_date.localeCompare(b.reading_date) ||
+          METER_LABELS[a.kind].localeCompare(METER_LABELS[b.kind], 'nl-NL') ||
+          (a.location ?? '').localeCompare(b.location ?? '', 'nl-NL'),
+      );
+      const headers = [
+        'Datum',
+        'Soort',
+        'Plek/meter/tappunt',
+        'Stand/waarde',
+        'Eenheid',
+        'Verbruik sinds vorige stand',
+        'Doorgespoeld',
+        'Doorspoelduur (min)',
+        'Watertemperatuur na doorspoelen (°C)',
+        'Opgenomen door',
+        'Notities',
+      ];
+      const rows = sorted.map((r) => {
+        const prev =
+          r.kind !== 'legionella' && r.kind !== 'temperatuur'
+            ? previousSamePlace(data.readings, r)
+            : undefined;
+        const consumption =
+          prev && r.value !== null && prev.value !== null ? r.value - prev.value : null;
+        return [
+          { value: parseISODate(r.reading_date), type: Date, format: 'dd-mm-yyyy' },
+          METER_LABELS[r.kind],
+          r.location ?? null,
+          r.value !== null ? { value: r.value, type: Number, format: '#,##0.###' } : null,
+          METER_UNITS[r.kind] || null,
+          consumption !== null
+            ? { value: consumption, type: Number, format: '#,##0.###' }
+            : null,
+          r.kind === 'legionella' ? (r.flushed ? 'Ja' : 'Nee') : null,
+          r.flush_minutes !== null
+            ? { value: r.flush_minutes, type: Number, format: '#,##0.###' }
+            : null,
+          r.water_temperature_c !== null
+            ? { value: r.water_temperature_c, type: Number, format: '#,##0.0' }
+            : null,
+          r.recorded_by ?? null,
+          r.notes ?? null,
+        ];
+      });
+      const fileName = `meterstanden-kasteel-rozendaal-${todayISO()}.xlsx`;
+      await writeXlsxFile(
+        [
+          headers.map((h) => ({
+            value: h,
+            fontWeight: 'bold' as const,
+            backgroundColor: '#eef3ea',
+          })),
+          ...rows,
+        ],
+        {
+          sheet: 'Meterstanden',
+          columns: [
+            { width: 12 },
+            { width: 24 },
+            { width: 26 },
+            { width: 15 },
+            { width: 10 },
+            { width: 24 },
+            { width: 14 },
+            { width: 18 },
+            { width: 34 },
+            { width: 20 },
+            { width: 30 },
+          ],
+        },
+      ).toFile(fileName);
+      setExportOk(`Excel-bestand gedownload: ${fileName} (${sorted.length} opnames).`);
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? `Exporteren naar Excel mislukt: ${err.message}`
+          : 'Exporteren naar Excel mislukt.',
+      );
+    } finally {
+      setExporting(false);
+    }
   }
 
   const history = data.readings.filter((r) => filter === 'alle' || r.kind === filter);
@@ -1081,6 +1181,14 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
       <section className="card">
         <div className="toolbar">
           <h2>Geschiedenis</h2>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={exportExcel}
+            disabled={exporting}
+          >
+            {exporting ? 'Bezig…' : 'Exporteer naar Excel'}
+          </button>
           <select
             value={filter}
             onChange={(e) => setFilter(e.target.value as typeof filter)}
@@ -1094,6 +1202,8 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
             ))}
           </select>
         </div>
+        {exportError && <p className="alert alert-error">{exportError}</p>}
+        {exportOk && <p className="alert alert-ok">{exportOk}</p>}
         {history.length === 0 ? (
           <p className="muted">Nog geen opnames.</p>
         ) : (

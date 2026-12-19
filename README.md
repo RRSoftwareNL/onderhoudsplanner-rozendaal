@@ -30,6 +30,10 @@ Gebouwd volgens het vierlagenmodel:
   toont de eerstvolgende opnamedag, waarschuwt als de opname van de
   afgelopen 1e donderdag ontbreekt en rekent het verbruik sinds de vorige
   stand op dezelfde plek uit. Komma-invoer werkt (bijv. `61,5`).
+  Met de knop **Exporteer naar Excel** in dit tabblad download je alle
+  opnames als `.xlsx`-bestand
+  (`meterstanden-kasteel-rozendaal-JJJJ-MM-DD.xlsx`), gesorteerd op datum
+  en soort, met verbruik sinds de vorige stand op dezelfde plek.
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
   telefoonnummer (klikbare mail-/bellinks).
 - **Weekoverzicht**: kant-en-klare tekst om te kopiëren en door te sturen,
