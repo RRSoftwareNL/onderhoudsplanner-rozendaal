@@ -1,0 +1,23 @@
+# afhankelijkheden en build
+node_modules
+dist
+dist-ssr
+*.local
+
+# sleutels: nooit in GitHub zetten
+.env
+.env.local
+.env.*.local
+
+# editor / besturingssysteem
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+*.tsbuildinfo

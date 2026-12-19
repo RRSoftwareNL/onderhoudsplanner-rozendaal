@@ -1,0 +1,1488 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { supabase, supabaseConfigured } from './supabase';
+import {
+  CATEGORIES,
+  METER_LABELS,
+  METER_UNITS,
+  RECURRENCE_LABELS,
+  addDaysISO,
+  formatDateNL,
+  formatNumberNL,
+  isFirstThursday,
+  lastReadingDay,
+  mondayOfWeek,
+  nextReadingDay,
+  nextRecurrenceDate,
+  parseNumberInput,
+  todayISO,
+  type MeterKind,
+  type MeterReading,
+  type Priority,
+  type Recurrence,
+  type Task,
+  type TaskAssignee,
+  type TeamMember,
+} from './lib';
+
+type Tab = 'overzicht' | 'planning' | 'meters' | 'team' | 'weekoverzicht';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'overzicht', label: 'Overzicht' },
+  { id: 'planning', label: 'Planning' },
+  { id: 'meters', label: 'Meterstanden' },
+  { id: 'team', label: 'Team' },
+  { id: 'weekoverzicht', label: 'Weekoverzicht' },
+];
+
+function Header({ session, onSignOut }: { session: Session | null; onSignOut?: () => void }) {
+  return (
+    <header className="hero">
+      <div className="hero-inner">
+        <img
+          className="logo"
+          src="/logo-geldersch-landschap-kasteelen.png"
+          alt="Geldersch Landschap & Kasteelen"
+          width={222}
+          height={120}
+        />
+        <div className="hero-text">
+          <h1>Onderhoud Kasteel Rozendaal</h1>
+          <p>
+            {new Date().toLocaleDateString('nl-NL', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            })}
+            {' · '}eerstvolgende meteropname: {formatDateNL(nextReadingDay())}
+          </p>
+        </div>
+        {session && onSignOut && (
+          <div className="hero-user">
+            <span>{session.user.email}</span>
+            <button type="button" className="btn btn-ghost" onClick={onSignOut}>
+              Uitloggen
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Nog geen Supabase gekoppeld: nette uitleg in plaats van een crash.
+// ---------------------------------------------------------------------------
+function SetupPage() {
+  return (
+    <div className="page">
+      <Header session={null} />
+      <main className="content">
+        <section className="card">
+          <h2>Nog één stap: Supabase koppelen</h2>
+          <p>
+            Deze planner bewaart alle gegevens in een online database bij Supabase, zodat het
+            hele onderhoudsteam dezelfde planning ziet en wijzigingen meteen bij iedereen
+            zichtbaar zijn. De koppeling is nog niet ingesteld, daarom zie je deze uitleg in
+            plaats van de planner.
+          </p>
+          <ol className="steps">
+            <li>
+              Maak een gratis account op <strong>supabase.com</strong> en start een nieuw
+              project (regio bijvoorbeeld Frankfurt).
+            </li>
+            <li>
+              Open in het Supabase-dashboard de <strong>SQL Editor</strong>, plak de inhoud van{' '}
+              <code>supabase/schema.sql</code> uit dit project en klik op <strong>Run</strong>.
+              Daarmee staan de tabellen, de beveiliging en realtime klaar.
+            </li>
+            <li>
+              Ga naar <strong>Project Settings → API</strong> en kopieer de{' '}
+              <strong>Project URL</strong> en de <strong>anon public</strong> key.
+            </li>
+            <li>
+              Lokaal: kopieer <code>.env.example</code> naar <code>.env</code> en vul daar{' '}
+              <code>VITE_SUPABASE_URL</code> en <code>VITE_SUPABASE_ANON_KEY</code> in.
+              Online: zet dezelfde twee waarden in Vercel onder{' '}
+              <strong>Settings → Environment Variables</strong> en deploy opnieuw.
+            </li>
+            <li>
+              Nodig daarna de teamleden uit via <strong>Authentication → Users → Invite user</strong>{' '}
+              in Supabase. Alleen ingelogde teamleden kunnen de planning zien en wijzigen.
+            </li>
+          </ol>
+          <p className="muted">
+            De volledige route, inclusief GitHub en Vercel, staat in de README van dit project.
+            De anon key mag in de browser staan; zet nooit de service_role key in de app.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Inloggen / aanmelden
+// ---------------------------------------------------------------------------
+function LoginPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<'inloggen' | 'aanmelden'>('inloggen');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      if (mode === 'inloggen') {
+        const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+        if (err) throw err;
+      } else {
+        const { data, error: err } = await supabase.auth.signUp({ email, password });
+        if (err) throw err;
+        if (!data.session) {
+          setMessage(
+            'Account aangemaakt. Bevestig eerst je e-mailadres via de link in je mailbox en log daarna in.',
+          );
+          setMode('inloggen');
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Er ging iets mis. Probeer het opnieuw.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <Header session={null} />
+      <main className="content narrow">
+        <section className="card">
+          <h2>{mode === 'inloggen' ? 'Inloggen' : 'Account aanmaken'}</h2>
+          <p className="muted">
+            Alleen voor het onderhoudsteam van kasteel Rozendaal. Na het inloggen ziet iedereen
+            dezelfde planning, teamleden en meterstanden.
+          </p>
+          <form onSubmit={submit} className="form">
+            <label>
+              E-mailadres
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            <label>
+              Wachtwoord
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete={mode === 'inloggen' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            {error && <p className="alert alert-error">{error}</p>}
+            {message && <p className="alert alert-ok">{message}</p>}
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Bezig…' : mode === 'inloggen' ? 'Inloggen' : 'Account aanmaken'}
+            </button>
+          </form>
+          <button
+            type="button"
+            className="linklike"
+            onClick={() => setMode(mode === 'inloggen' ? 'aanmelden' : 'inloggen')}
+          >
+            {mode === 'inloggen'
+              ? 'Nog geen account? Maak er een aan'
+              : 'Al een account? Log in'}
+          </button>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Gegevens laden + realtime
+// ---------------------------------------------------------------------------
+interface PlannerData {
+  members: TeamMember[];
+  tasks: Task[];
+  assignees: TaskAssignee[];
+  readings: MeterReading[];
+  loading: boolean;
+  error: string | null;
+  reload: () => Promise<void>;
+}
+
+function usePlannerData(session: Session | null): PlannerData {
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [assignees, setAssignees] = useState<TaskAssignee[]>([]);
+  const [readings, setReadings] = useState<MeterReading[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!supabase) return;
+    const [m, t, a, r] = await Promise.all([
+      supabase.from('team_members').select('*').order('name'),
+      supabase.from('tasks').select('*').order('due_date', { ascending: true, nullsFirst: false }),
+      supabase.from('task_assignees').select('*'),
+      supabase
+        .from('meter_readings')
+        .select('*')
+        .order('reading_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ]);
+    const firstError = m.error ?? t.error ?? a.error ?? r.error;
+    if (firstError) {
+      setError(
+        `Gegevens laden mislukt: ${firstError.message}. Is supabase/schema.sql al gedraaid in de SQL-editor?`,
+      );
+    } else {
+      setError(null);
+      setMembers((m.data ?? []) as TeamMember[]);
+      setTasks((t.data ?? []) as Task[]);
+      setAssignees((a.data ?? []) as TaskAssignee[]);
+      setReadings((r.data ?? []) as MeterReading[]);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!session || !supabase) return;
+    void reload();
+    const channel = supabase
+      .channel('rozendaal-planner')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => void reload())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meter_readings' }, () =>
+        void reload(),
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members' }, () =>
+        void reload(),
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_assignees' }, () =>
+        void reload(),
+      )
+      .subscribe();
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [session, reload]);
+
+  return { members, tasks, assignees, readings, loading, error, reload };
+}
+
+function memberNames(taskId: string, data: PlannerData): string[] {
+  return data.assignees
+    .filter((a) => a.task_id === taskId)
+    .map((a) => data.members.find((m) => m.id === a.team_member_id)?.name)
+    .filter((n): n is string => Boolean(n));
+}
+
+function signalFor(task: Task): { label: string; className: string } {
+  if (task.status === 'afgerond') return { label: 'Afgerond', className: 'badge-done' };
+  if (!task.due_date) return { label: 'Geen datum', className: 'badge-plain' };
+  const today = todayISO();
+  if (task.due_date < today) return { label: 'Te laat', className: 'badge-late' };
+  if (task.due_date === today) return { label: 'Vandaag', className: 'badge-today' };
+  if (task.due_date <= addDaysISO(today, 7))
+    return { label: 'Binnen 7 dagen', className: 'badge-soon' };
+  return { label: 'Gepland', className: 'badge-plain' };
+}
+
+// ---------------------------------------------------------------------------
+// Werkzaamheden
+// ---------------------------------------------------------------------------
+interface TaskFormState {
+  title: string;
+  location: string;
+  category: string;
+  due_date: string;
+  priority: Priority;
+  duration: string;
+  recurrence: Recurrence;
+  notes: string;
+  memberIds: string[];
+}
+
+const emptyTaskForm: TaskFormState = {
+  title: '',
+  location: '',
+  category: 'Algemeen',
+  due_date: todayISO(),
+  priority: 'normaal',
+  duration: '',
+  recurrence: 'none',
+  notes: '',
+  memberIds: [],
+};
+
+function TaskForm({
+  data,
+  initial,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  data: PlannerData;
+  initial: TaskFormState;
+  submitLabel: string;
+  onSubmit: (form: TaskFormState) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState<TaskFormState>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function toggleMember(id: string) {
+    setForm((f) => ({
+      ...f,
+      memberIds: f.memberIds.includes(id)
+        ? f.memberIds.filter((x) => x !== id)
+        : [...f.memberIds, id],
+    }));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit(form);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Opslaan mislukt.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="form">
+      <label>
+        Werkzaamheid *
+        <input
+          required
+          value={form.title}
+          onChange={(e) => setForm({ ...form, title: e.target.value })}
+          placeholder="Bijv. Dakgoten schoonmaken"
+        />
+      </label>
+      <div className="grid-2">
+        <label>
+          Plek in/om het kasteel
+          <input
+            value={form.location}
+            onChange={(e) => setForm({ ...form, location: e.target.value })}
+            placeholder="Bijv. Oranjerie"
+          />
+        </label>
+        <label>
+          Categorie
+          <select
+            value={form.category}
+            onChange={(e) => setForm({ ...form, category: e.target.value })}
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Datum
+          <input
+            type="date"
+            value={form.due_date}
+            onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+          />
+        </label>
+        <label>
+          Herhaling
+          <select
+            value={form.recurrence}
+            onChange={(e) => setForm({ ...form, recurrence: e.target.value as Recurrence })}
+          >
+            {(Object.keys(RECURRENCE_LABELS) as Recurrence[]).map((r) => (
+              <option key={r} value={r}>
+                {RECURRENCE_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Prioriteit
+          <select
+            value={form.priority}
+            onChange={(e) => setForm({ ...form, priority: e.target.value as Priority })}
+          >
+            <option value="laag">Laag</option>
+            <option value="normaal">Normaal</option>
+            <option value="hoog">Hoog</option>
+          </select>
+        </label>
+        <label>
+          Geschatte duur (minuten)
+          <input
+            type="number"
+            min={1}
+            value={form.duration}
+            onChange={(e) => setForm({ ...form, duration: e.target.value })}
+            placeholder="60"
+          />
+        </label>
+      </div>
+      <fieldset className="fieldset">
+        <legend>Wie doet het? (meerdere personen mogelijk)</legend>
+        {data.members.length === 0 ? (
+          <p className="muted">Nog geen teamleden. Voeg ze eerst toe in het tabblad Team.</p>
+        ) : (
+          <div className="checks">
+            {data.members.map((m) => (
+              <label key={m.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={form.memberIds.includes(m.id)}
+                  onChange={() => toggleMember(m.id)}
+                />
+                {m.name}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      <label>
+        Notities
+        <textarea
+          rows={3}
+          value={form.notes}
+          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+        />
+      </label>
+      {error && <p className="alert alert-error">{error}</p>}
+      <div className="row">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Bezig…' : submitLabel}
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          Annuleren
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function taskPayload(form: TaskFormState) {
+  return {
+    title: form.title.trim(),
+    location: form.location.trim() || null,
+    category: form.category || null,
+    due_date: form.due_date || null,
+    priority: form.priority,
+    duration_minutes: form.duration ? Number(form.duration) : null,
+    recurrence: form.recurrence,
+    notes: form.notes.trim() || null,
+  };
+}
+
+async function saveAssignees(taskId: string, memberIds: string[]) {
+  if (!supabase) return;
+  const { error: delError } = await supabase
+    .from('task_assignees')
+    .delete()
+    .eq('task_id', taskId);
+  if (delError) throw delError;
+  if (memberIds.length > 0) {
+    const { error } = await supabase
+      .from('task_assignees')
+      .insert(memberIds.map((team_member_id) => ({ task_id: taskId, team_member_id })));
+    if (error) throw error;
+  }
+}
+
+function TaskCard({
+  task,
+  data,
+  session,
+}: {
+  task: Task;
+  data: PlannerData;
+  session: Session;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const signal = signalFor(task);
+  const names = memberNames(task.id, data);
+
+  async function complete() {
+    if (!supabase) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from('tasks')
+        .update({
+          status: 'afgerond',
+          completed_at: new Date().toISOString(),
+          completed_by: session.user.email ?? null,
+        })
+        .eq('id', task.id);
+      if (error) throw error;
+      // Terugkerende klus automatisch opnieuw inplannen, zelfde groep mee.
+      const nextDate = nextRecurrenceDate(task);
+      if (nextDate) {
+        const { data: created, error: insertError } = await supabase
+          .from('tasks')
+          .insert({
+            title: task.title,
+            location: task.location,
+            category: task.category,
+            due_date: nextDate,
+            priority: task.priority,
+            duration_minutes: task.duration_minutes,
+            recurrence: task.recurrence,
+            notes: task.notes,
+            status: 'open',
+            created_by: session.user.id,
+          })
+          .select('id')
+          .single();
+        if (insertError) throw insertError;
+        const memberIds = data.assignees
+          .filter((a) => a.task_id === task.id)
+          .map((a) => a.team_member_id);
+        await saveAssignees(created.id as string, memberIds);
+      }
+      await data.reload();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Afronden mislukt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reopen() {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase
+      .from('tasks')
+      .update({ status: 'open', completed_at: null, completed_by: null })
+      .eq('id', task.id);
+    if (error) window.alert(error.message);
+    await data.reload();
+    setBusy(false);
+  }
+
+  async function remove() {
+    if (!supabase) return;
+    if (!window.confirm(`Werkzaamheid "${task.title}" verwijderen?`)) return;
+    const { error } = await supabase.from('tasks').delete().eq('id', task.id);
+    if (error) window.alert(error.message);
+    await data.reload();
+  }
+
+  if (editing) {
+    return (
+      <article className="card task">
+        <TaskForm
+          data={data}
+          submitLabel="Wijzigingen opslaan"
+          initial={{
+            title: task.title,
+            location: task.location ?? '',
+            category: task.category ?? 'Algemeen',
+            due_date: task.due_date ?? '',
+            priority: task.priority,
+            duration: task.duration_minutes ? String(task.duration_minutes) : '',
+            recurrence: task.recurrence,
+            notes: task.notes ?? '',
+            memberIds: data.assignees
+              .filter((a) => a.task_id === task.id)
+              .map((a) => a.team_member_id),
+          }}
+          onCancel={() => setEditing(false)}
+          onSubmit={async (form) => {
+            if (!supabase) return;
+            const { error } = await supabase
+              .from('tasks')
+              .update(taskPayload(form))
+              .eq('id', task.id);
+            if (error) throw error;
+            await saveAssignees(task.id, form.memberIds);
+            setEditing(false);
+            await data.reload();
+          }}
+        />
+      </article>
+    );
+  }
+
+  return (
+    <article className={`card task ${task.status === 'afgerond' ? 'task-done' : ''}`}>
+      <div className="task-head">
+        <h3>{task.title}</h3>
+        <span className={`badge ${signal.className}`}>{signal.label}</span>
+        {task.priority === 'hoog' && task.status === 'open' && (
+          <span className="badge badge-late">Hoge prioriteit</span>
+        )}
+      </div>
+      <p className="muted">
+        {formatDateNL(task.due_date)}
+        {task.location ? ` · ${task.location}` : ''}
+        {task.category ? ` · ${task.category}` : ''}
+        {task.duration_minutes ? ` · ±${task.duration_minutes} min` : ''}
+        {task.recurrence !== 'none' ? ` · ${RECURRENCE_LABELS[task.recurrence]}` : ''}
+      </p>
+      <p>{names.length > 0 ? `Wie: ${names.join(', ')}` : 'Nog niemand toegewezen'}</p>
+      {task.notes && <p className="muted">{task.notes}</p>}
+      {task.status === 'afgerond' && task.completed_at && (
+        <p className="muted">
+          Afgerond op {new Date(task.completed_at).toLocaleDateString('nl-NL')}
+          {task.completed_by ? ` door ${task.completed_by}` : ''}
+        </p>
+      )}
+      <div className="row">
+        {task.status === 'open' ? (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={complete}>
+            ✓ Afronden
+          </button>
+        ) : (
+          <button type="button" className="btn" disabled={busy} onClick={reopen}>
+            Weer openen
+          </button>
+        )}
+        <button type="button" className="btn" onClick={() => setEditing(true)}>
+          Bewerken
+        </button>
+        <button type="button" className="btn btn-danger" onClick={remove}>
+          Verwijderen
+        </button>
+      </div>
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Overzicht + Planning
+// ---------------------------------------------------------------------------
+function OverviewTab({ data, session }: { data: PlannerData; session: Session }) {
+  const today = todayISO();
+  const open = data.tasks.filter((t) => t.status === 'open');
+  const late = open.filter((t) => t.due_date && t.due_date < today);
+  const dueToday = open.filter((t) => t.due_date === today);
+  const coming = open.filter(
+    (t) => t.due_date && t.due_date > today && t.due_date <= addDaysISO(today, 7),
+  );
+  const nextDay = nextReadingDay();
+  const lastDay = lastReadingDay();
+  const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
+    (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === lastDay),
+  );
+
+  return (
+    <div>
+      <section className="stats">
+        <div className="stat">
+          <strong>{late.length}</strong>
+          <span>Te laat</span>
+        </div>
+        <div className="stat">
+          <strong>{dueToday.length}</strong>
+          <span>Vandaag</span>
+        </div>
+        <div className="stat">
+          <strong>{coming.length}</strong>
+          <span>Komende 7 dagen</span>
+        </div>
+        <div className="stat">
+          <strong>{open.length}</strong>
+          <span>Open totaal</span>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Meteropname</h2>
+        <p>
+          Alle opnames (gas, elektriciteit, water, legionella en temperatuur) gebeuren alleen op
+          de 1e donderdag van de maand. Eerstvolgende opnamedag:{' '}
+          <strong>{formatDateNL(nextDay)}</strong>.
+        </p>
+        {missingKinds.length > 0 ? (
+          <p className="alert alert-warn">
+            Van de afgelopen opnamedag ({formatDateNL(lastDay)}) ontbreekt nog:{' '}
+            {missingKinds.map((k) => METER_LABELS[k]).join(', ')}.
+          </p>
+        ) : (
+          <p className="alert alert-ok">
+            De opname van {formatDateNL(lastDay)} is compleet.
+          </p>
+        )}
+        <LatestReadings data={data} />
+      </section>
+
+      {late.length > 0 && (
+        <>
+          <h2 className="section-title">Te laat</h2>
+          {late.map((t) => (
+            <TaskCard key={t.id} task={t} data={data} session={session} />
+          ))}
+        </>
+      )}
+      <h2 className="section-title">Vandaag</h2>
+      {dueToday.length === 0 ? (
+        <p className="muted">Niets gepland voor vandaag.</p>
+      ) : (
+        dueToday.map((t) => <TaskCard key={t.id} task={t} data={data} session={session} />)
+      )}
+      <h2 className="section-title">Komende 7 dagen</h2>
+      {coming.length === 0 ? (
+        <p className="muted">Niets gepland in de komende 7 dagen.</p>
+      ) : (
+        coming.map((t) => <TaskCard key={t.id} task={t} data={data} session={session} />)
+      )}
+    </div>
+  );
+}
+
+function PlanningTab({ data, session }: { data: PlannerData; session: Session }) {
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'alle' | 'open' | 'afgerond'>('open');
+  const [memberFilter, setMemberFilter] = useState('');
+
+  const filtered = data.tasks.filter((t) => {
+    if (statusFilter !== 'alle' && t.status !== statusFilter) return false;
+    if (
+      memberFilter &&
+      !data.assignees.some((a) => a.task_id === t.id && a.team_member_id === memberFilter)
+    )
+      return false;
+    const haystack = `${t.title} ${t.location ?? ''} ${t.category ?? ''} ${t.notes ?? ''}`.toLowerCase();
+    return haystack.includes(search.trim().toLowerCase());
+  });
+
+  return (
+    <div>
+      <div className="toolbar">
+        <input
+          type="search"
+          placeholder="Zoeken op klus, plek of categorie…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+          aria-label="Status"
+        >
+          <option value="open">Open</option>
+          <option value="afgerond">Afgerond</option>
+          <option value="alle">Alles</option>
+        </select>
+        <select
+          value={memberFilter}
+          onChange={(e) => setMemberFilter(e.target.value)}
+          aria-label="Teamlid"
+        >
+          <option value="">Iedereen</option>
+          {data.members.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn btn-primary" onClick={() => setAdding(!adding)}>
+          {adding ? 'Sluiten' : '+ Werkzaamheid'}
+        </button>
+      </div>
+
+      {adding && (
+        <section className="card">
+          <h2>Nieuwe werkzaamheid</h2>
+          <TaskForm
+            data={data}
+            initial={emptyTaskForm}
+            submitLabel="Toevoegen"
+            onCancel={() => setAdding(false)}
+            onSubmit={async (form) => {
+              if (!supabase) return;
+              const { data: created, error } = await supabase
+                .from('tasks')
+                .insert({ ...taskPayload(form), status: 'open', created_by: session.user.id })
+                .select('id')
+                .single();
+              if (error) throw error;
+              await saveAssignees(created.id as string, form.memberIds);
+              setAdding(false);
+              await data.reload();
+            }}
+          />
+        </section>
+      )}
+
+      {filtered.length === 0 ? (
+        <p className="muted">Geen werkzaamheden gevonden.</p>
+      ) : (
+        filtered.map((t) => <TaskCard key={t.id} task={t} data={data} session={session} />)
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Meterstanden
+// ---------------------------------------------------------------------------
+function latestByKind(readings: MeterReading[], kind: MeterKind): MeterReading | undefined {
+  return readings.find((r) => r.kind === kind);
+}
+
+function previousSamePlace(
+  readings: MeterReading[],
+  reading: MeterReading,
+): MeterReading | undefined {
+  return readings.find(
+    (r) =>
+      r.id !== reading.id &&
+      r.kind === reading.kind &&
+      (r.location ?? '') === (reading.location ?? '') &&
+      r.reading_date < reading.reading_date &&
+      r.value !== null,
+  );
+}
+
+function readingSummary(data: PlannerData, kind: MeterKind): string {
+  const latest = latestByKind(data.readings, kind);
+  if (!latest) return 'nog geen opname';
+  if (kind === 'legionella') {
+    const parts = [
+      latest.flushed ? 'doorgespoeld' : 'niet doorgespoeld',
+      latest.flush_minutes !== null ? `${latest.flush_minutes} min` : null,
+      latest.water_temperature_c !== null
+        ? `${formatNumberNL(latest.water_temperature_c)} °C`
+        : null,
+      latest.location,
+      formatDateNL(latest.reading_date),
+    ].filter(Boolean);
+    return parts.join(' · ');
+  }
+  const prev =
+    kind === 'temperatuur' ? undefined : previousSamePlace(data.readings, latest);
+  const consumption =
+    prev && latest.value !== null && prev.value !== null
+      ? ` · verbruik ${formatNumberNL(latest.value - prev.value)} ${METER_UNITS[kind]} sinds vorige stand`
+      : '';
+  return `${formatNumberNL(latest.value)} ${METER_UNITS[kind]}${latest.location ? ` (${latest.location})` : ''} · ${formatDateNL(latest.reading_date)}${consumption}`;
+}
+
+function LatestReadings({ data }: { data: PlannerData }) {
+  return (
+    <ul className="latest">
+      {(Object.keys(METER_LABELS) as MeterKind[]).map((kind) => (
+        <li key={kind}>
+          <strong>{METER_LABELS[kind]}:</strong> {readingSummary(data, kind)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
+  const [kind, setKind] = useState<MeterKind>('gas');
+  const [date, setDate] = useState(lastReadingDay());
+  const [location, setLocation] = useState('');
+  const [value, setValue] = useState('');
+  const [flushed, setFlushed] = useState(true);
+  const [flushMinutes, setFlushMinutes] = useState('');
+  const [waterTemp, setWaterTemp] = useState('');
+  const [recordedBy, setRecordedBy] = useState('');
+  const [notes, setNotes] = useState('');
+  const [filter, setFilter] = useState<'alle' | MeterKind>('alle');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      const numericValue = parseNumberInput(value);
+      if (kind !== 'legionella' && numericValue === null) {
+        throw new Error('Vul een stand of waarde in (komma mag, bijv. 61,5).');
+      }
+      if (kind !== 'temperatuur' && kind !== 'legionella' && (numericValue ?? 0) < 0) {
+        throw new Error('Een meterstand kan niet negatief zijn.');
+      }
+      const { error: err } = await supabase.from('meter_readings').insert({
+        kind,
+        reading_date: date,
+        location: location.trim() || null,
+        value: kind === 'legionella' ? null : numericValue,
+        flushed: kind === 'legionella' ? flushed : null,
+        flush_minutes: kind === 'legionella' ? parseNumberInput(flushMinutes) : null,
+        water_temperature_c: kind === 'legionella' ? parseNumberInput(waterTemp) : null,
+        recorded_by: recordedBy.trim() || session.user.email || null,
+        notes: notes.trim() || null,
+        created_by: session.user.id,
+      });
+      if (err) throw err;
+      setOk(`${METER_LABELS[kind]} opgeslagen voor ${formatDateNL(date)}.`);
+      setValue('');
+      setFlushMinutes('');
+      setWaterTemp('');
+      setNotes('');
+      await data.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Opslaan mislukt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(reading: MeterReading) {
+    if (!supabase) return;
+    if (!window.confirm('Deze opname verwijderen?')) return;
+    const { error: err } = await supabase
+      .from('meter_readings')
+      .delete()
+      .eq('id', reading.id);
+    if (err) window.alert(err.message);
+    await data.reload();
+  }
+
+  const history = data.readings.filter((r) => filter === 'alle' || r.kind === filter);
+
+  return (
+    <div>
+      <section className="card">
+        <h2>Laatste opname per soort</h2>
+        <p className="muted">
+          Alle opnames alleen op de 1e donderdag van de maand. Eerstvolgende opnamedag:{' '}
+          <strong>{formatDateNL(nextReadingDay())}</strong>. Een stand van enkele weken oud is
+          normaal.
+        </p>
+        <LatestReadings data={data} />
+      </section>
+
+      <section className="card">
+        <h2>Opname invoeren</h2>
+        <form onSubmit={submit} className="form">
+          <div className="grid-2">
+            <label>
+              Soort
+              <select value={kind} onChange={(e) => setKind(e.target.value as MeterKind)}>
+                {(Object.keys(METER_LABELS) as MeterKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {METER_LABELS[k]}
+                    {METER_UNITS[k] ? ` (${METER_UNITS[k]})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Datum
+              <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+            </label>
+          </div>
+          {date && !isFirstThursday(date) && (
+            <p className="alert alert-warn">
+              Let op: {formatDateNL(date)} is geen 1e donderdag van de maand. Opslaan kan wel,
+              bijvoorbeeld bij een metervervanging of extra controle.
+            </p>
+          )}
+          <label>
+            Meter / tappunt / meetplek
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Bijv. Technische ruimte, keuken, boiler"
+            />
+          </label>
+          {kind === 'legionella' ? (
+            <div className="grid-2">
+              <label className="check check-block">
+                <input
+                  type="checkbox"
+                  checked={flushed}
+                  onChange={(e) => setFlushed(e.target.checked)}
+                />
+                Doorgespoeld
+              </label>
+              <label>
+                Doorspoelduur (minuten)
+                <input
+                  inputMode="decimal"
+                  value={flushMinutes}
+                  onChange={(e) => setFlushMinutes(e.target.value)}
+                  placeholder="5"
+                />
+              </label>
+              <label>
+                Watertemperatuur na doorspoelen (°C)
+                <input
+                  inputMode="decimal"
+                  value={waterTemp}
+                  onChange={(e) => setWaterTemp(e.target.value)}
+                  placeholder="61,0"
+                />
+              </label>
+            </div>
+          ) : (
+            <label>
+              {kind === 'temperatuur' ? 'Temperatuur (°C)' : `Meterstand (${METER_UNITS[kind]})`}
+              <input
+                required
+                inputMode="decimal"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder={kind === 'temperatuur' ? '61,5' : '12345,6'}
+              />
+            </label>
+          )}
+          <div className="grid-2">
+            <label>
+              Opgenomen door
+              <input
+                value={recordedBy}
+                onChange={(e) => setRecordedBy(e.target.value)}
+                placeholder="Naam"
+              />
+            </label>
+            <label>
+              Notities
+              <input value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </label>
+          </div>
+          {error && <p className="alert alert-error">{error}</p>}
+          {ok && <p className="alert alert-ok">{ok}</p>}
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Bezig…' : 'Opname opslaan'}
+          </button>
+        </form>
+      </section>
+
+      <section className="card">
+        <div className="toolbar">
+          <h2>Geschiedenis</h2>
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as typeof filter)}
+            aria-label="Filter op soort"
+          >
+            <option value="alle">Alle soorten</option>
+            {(Object.keys(METER_LABELS) as MeterKind[]).map((k) => (
+              <option key={k} value={k}>
+                {METER_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {history.length === 0 ? (
+          <p className="muted">Nog geen opnames.</p>
+        ) : (
+          <ul className="history">
+            {history.map((r) => {
+              const prev =
+                r.kind !== 'legionella' && r.kind !== 'temperatuur'
+                  ? previousSamePlace(data.readings, r)
+                  : undefined;
+              const consumption =
+                prev && r.value !== null && prev.value !== null
+                  ? ` · verbruik ${formatNumberNL(r.value - prev.value)} ${METER_UNITS[r.kind]}`
+                  : '';
+              return (
+                <li key={r.id}>
+                  <div>
+                    <strong>{METER_LABELS[r.kind]}</strong>
+                    {r.location ? ` · ${r.location}` : ''} · {formatDateNL(r.reading_date)}
+                    <br />
+                    <span className="muted">
+                      {r.kind === 'legionella'
+                        ? [
+                            r.flushed ? 'doorgespoeld' : 'niet doorgespoeld',
+                            r.flush_minutes !== null ? `${r.flush_minutes} min` : null,
+                            r.water_temperature_c !== null
+                              ? `${formatNumberNL(r.water_temperature_c)} °C`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : `${formatNumberNL(r.value)} ${METER_UNITS[r.kind]}${consumption}`}
+                      {r.recorded_by ? ` · door ${r.recorded_by}` : ''}
+                      {r.notes ? ` · ${r.notes}` : ''}
+                    </span>
+                  </div>
+                  <button type="button" className="btn btn-danger btn-small" onClick={() => remove(r)}>
+                    Verwijderen
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Team
+// ---------------------------------------------------------------------------
+function TeamTab({ data }: { data: PlannerData }) {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit(member: TeamMember) {
+    setEditingId(member.id);
+    setName(member.name);
+    setRole(member.role ?? '');
+    setEmail(member.email ?? '');
+    setPhone(member.phone ?? '');
+  }
+
+  function reset() {
+    setEditingId(null);
+    setName('');
+    setRole('');
+    setEmail('');
+    setPhone('');
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = {
+        name: name.trim(),
+        role: role.trim() || null,
+        email: email.trim() || null,
+        phone: phone.trim() || null,
+      };
+      const { error: err } = editingId
+        ? await supabase.from('team_members').update(payload).eq('id', editingId)
+        : await supabase.from('team_members').insert(payload);
+      if (err) throw err;
+      reset();
+      await data.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Opslaan mislukt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(member: TeamMember) {
+    if (!supabase) return;
+    if (
+      !window.confirm(
+        `Teamlid "${member.name}" verwijderen? Toegewezen klussen blijven bestaan, alleen de toewijzing aan deze persoon verdwijnt.`,
+      )
+    )
+      return;
+    const { error: err } = await supabase.from('team_members').delete().eq('id', member.id);
+    if (err) window.alert(err.message);
+    await data.reload();
+  }
+
+  return (
+    <div>
+      <section className="card">
+        <h2>{editingId ? 'Teamlid bewerken' : 'Teamlid toevoegen'}</h2>
+        <p className="muted">
+          E-mailadres en telefoonnummer zijn optioneel. Contactgegevens zijn alleen zichtbaar
+          voor ingelogde teamleden; deel ze niet buiten het team.
+        </p>
+        <form onSubmit={submit} className="form">
+          <div className="grid-2">
+            <label>
+              Naam *
+              <input required value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label>
+              Rol
+              <input
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                placeholder="Bijv. coördinator, tuin, installaties"
+              />
+            </label>
+            <label>
+              E-mailadres (optioneel)
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label>
+              Telefoonnummer (optioneel)
+              <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </label>
+          </div>
+          {error && <p className="alert alert-error">{error}</p>}
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Bezig…' : editingId ? 'Wijzigingen opslaan' : 'Toevoegen'}
+            </button>
+            {editingId && (
+              <button type="button" className="btn" onClick={reset}>
+                Annuleren
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      {data.members.length === 0 ? (
+        <p className="muted">Nog geen teamleden toegevoegd.</p>
+      ) : (
+        data.members.map((member) => {
+          const openCount = data.tasks.filter(
+            (t) =>
+              t.status === 'open' &&
+              data.assignees.some(
+                (a) => a.task_id === t.id && a.team_member_id === member.id,
+              ),
+          ).length;
+          return (
+            <article key={member.id} className="card task">
+              <div className="task-head">
+                <h3>{member.name}</h3>
+                <span className="badge badge-plain">{openCount} open klussen</span>
+              </div>
+              {member.role && <p className="muted">{member.role}</p>}
+              <p>
+                {member.email && (
+                  <>
+                    <a href={`mailto:${member.email}`}>{member.email}</a>{' '}
+                  </>
+                )}
+                {member.phone && <a href={`tel:${member.phone}`}>{member.phone}</a>}
+              </p>
+              <div className="row">
+                <button type="button" className="btn" onClick={() => startEdit(member)}>
+                  Bewerken
+                </button>
+                <button type="button" className="btn btn-danger" onClick={() => remove(member)}>
+                  Verwijderen
+                </button>
+              </div>
+            </article>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Weekoverzicht (kopieerbaar, inclusief afgerond + meterstanden)
+// ---------------------------------------------------------------------------
+function buildWeekOverview(data: PlannerData): string {
+  const today = todayISO();
+  const monday = mondayOfWeek(today);
+  const sunday = addDaysISO(monday, 6);
+  const lastMonday = addDaysISO(monday, -7);
+  const lastSunday = addDaysISO(monday, -1);
+
+  const line = (t: Task) => {
+    const names = memberNames(t.id, data);
+    const parts = [
+      `- ${formatDateNL(t.due_date)}: ${t.title}`,
+      t.location ? `(${t.location})` : null,
+      t.category ? `[${t.category}]` : null,
+      names.length > 0 ? `— ${names.join(', ')}` : '— nog niemand toegewezen',
+      t.priority === 'hoog' ? '— hoge prioriteit' : null,
+      t.duration_minutes ? `— ±${t.duration_minutes} min` : null,
+    ].filter(Boolean);
+    return parts.join(' ');
+  };
+
+  const late = data.tasks.filter(
+    (t) => t.status === 'open' && t.due_date && t.due_date < today,
+  );
+  const thisWeek = data.tasks.filter(
+    (t) => t.status === 'open' && t.due_date && t.due_date >= monday && t.due_date <= sunday,
+  );
+  const doneLastWeek = data.tasks.filter((t) => {
+    if (t.status !== 'afgerond' || !t.completed_at) return false;
+    const doneDate = t.completed_at.slice(0, 10);
+    return doneDate >= lastMonday && doneDate <= lastSunday;
+  });
+
+  const nextDay = nextReadingDay();
+  const lastDay = lastReadingDay();
+  const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
+    (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === lastDay),
+  );
+
+  const lines: string[] = [
+    `Weekoverzicht onderhoud Kasteel Rozendaal`,
+    `Week van ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`,
+    '',
+  ];
+
+  lines.push('TE LAAT');
+  lines.push(...(late.length > 0 ? late.map(line) : ['- Niets te laat.']));
+  lines.push('');
+  lines.push('DEZE WEEK');
+  lines.push(...(thisWeek.length > 0 ? thisWeek.map(line) : ['- Niets gepland deze week.']));
+  lines.push('');
+  lines.push('AFGEROND VORIGE WEEK');
+  if (doneLastWeek.length === 0) {
+    lines.push('- Niets afgerond vorige week.');
+  } else {
+    for (const t of doneLastWeek) {
+      const names = memberNames(t.id, data);
+      const who = t.completed_by ?? (names.length > 0 ? names.join(', ') : 'onbekend');
+      const when = t.completed_at
+        ? new Date(t.completed_at).toLocaleDateString('nl-NL')
+        : 'onbekend';
+      lines.push(`- ${t.title}${t.location ? ` (${t.location})` : ''} — ${who}, ${when}`);
+    }
+  }
+  lines.push('');
+  lines.push('METERSTANDEN');
+  lines.push(
+    `Alle opnames alleen op de 1e donderdag van de maand. Eerstvolgende opnamedag: ${formatDateNL(nextDay)}.`,
+  );
+  for (const kind of Object.keys(METER_LABELS) as MeterKind[]) {
+    lines.push(`- ${METER_LABELS[kind]}: ${readingSummary(data, kind)}`);
+  }
+  if (missingKinds.length > 0) {
+    lines.push(
+      `Let op: van ${formatDateNL(lastDay)} ontbreekt nog: ${missingKinds
+        .map((k) => METER_LABELS[k])
+        .join(', ')}.`,
+    );
+  }
+
+  return lines.join('\n');
+}
+
+function WeekTab({ data }: { data: PlannerData }) {
+  const text = useMemo(() => buildWeekOverview(data), [data]);
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      window.alert('Kopiëren lukte niet; selecteer de tekst handmatig.');
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="toolbar">
+        <h2>Weekoverzicht</h2>
+        <button type="button" className="btn btn-primary" onClick={copy}>
+          {copied ? '✓ Gekopieerd' : 'Kopieer weekoverzicht'}
+        </button>
+      </div>
+      <p className="muted">
+        Klaar om door te sturen naar het team, inclusief afgeronde klussen van vorige week en
+        het blok meterstanden.
+      </p>
+      <pre className="week-text">{text}</pre>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Hoofdcomponent
+// ---------------------------------------------------------------------------
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>('overzicht');
+  const data = usePlannerData(session);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
+    void supabase.auth.getSession().then(({ data: sessionData }) => {
+      setSession(sessionData.session);
+      setAuthLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      setAuthLoading(false);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  if (!supabaseConfigured) return <SetupPage />;
+  if (authLoading) {
+    return (
+      <div className="page">
+        <Header session={null} />
+        <main className="content">
+          <p className="muted">Laden…</p>
+        </main>
+      </div>
+    );
+  }
+  if (!session) return <LoginPage />;
+
+  return (
+    <div className="page">
+      <Header
+        session={session}
+        onSignOut={() => {
+          void supabase?.auth.signOut();
+        }}
+      />
+      <nav className="tabs" aria-label="Hoofdmenu">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={tab === t.id ? 'tab tab-active' : 'tab'}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <main className="content">
+        {data.error && <p className="alert alert-error">{data.error}</p>}
+        {data.loading ? (
+          <p className="muted">Planning laden…</p>
+        ) : (
+          <>
+            {tab === 'overzicht' && <OverviewTab data={data} session={session} />}
+            {tab === 'planning' && <PlanningTab data={data} session={session} />}
+            {tab === 'meters' && <MetersTab data={data} session={session} />}
+            {tab === 'team' && <TeamTab data={data} />}
+            {tab === 'weekoverzicht' && <WeekTab data={data} />}
+          </>
+        )}
+      </main>
+      <footer className="footer">
+        Onderhoudsteam kasteel Rozendaal · gegevens staan in Supabase en zijn alleen zichtbaar
+        voor ingelogde teamleden.
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,162 @@
+# Onderhoudsplanner Kasteel Rozendaal
+
+De onderhoudsplanner voor het onderhoudsteam van kasteel Rozendaal, als echte
+web-app met gedeelde opslag: iedereen logt in, ziet dezelfde planning en
+wijzigingen zijn meteen bij iedereen zichtbaar.
+
+Gebouwd volgens het vierlagenmodel:
+
+| Laag | Dienst | Taak |
+| --- | --- | --- |
+| Frontend | React + TypeScript + Vite (deze code) | Wat het team ziet, in de browser en als PWA op het beginscherm |
+| Versiebeheer | GitHub | Kluis met alle versies van de code; werken op een branch, `main` is de echte versie |
+| Hosting | Vercel | Bouwt bij elke wijziging automatisch de site en zet die online, met testlink per branch |
+| Backend / opslag | Supabase | Inloggen (e-mail/wachtwoord), database en realtime updates, zonder eigen server |
+
+## Wat kan de app?
+
+- **Inloggen** via Supabase Auth (e-mail/wachtwoord). Alleen ingelogde
+  teamleden kunnen iets zien of wijzigen.
+- **Overzicht**: te laat, vandaag en komende 7 dagen, plus de laatste
+  meteropname per soort.
+- **Planning**: werkzaamheden met plek, categorie, datum, prioriteit,
+  geschatte duur, herhaling (inclusief maandelijks op de 1e donderdag),
+  notities en **meerdere personen per klus**. Afronden met één tik;
+  een terugkerende klus wordt automatisch opnieuw ingepland met dezelfde
+  groep. Zoeken en filteren op status en teamlid.
+- **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), legionella
+  doorspoelen (ja/nee, duur, watertemperatuur) en temperatuur (°C).
+  Alles wordt alleen opgenomen op de **1e donderdag van de maand**; de app
+  toont de eerstvolgende opnamedag, waarschuwt als de opname van de
+  afgelopen 1e donderdag ontbreekt en rekent het verbruik sinds de vorige
+  stand op dezelfde plek uit. Komma-invoer werkt (bijv. `61,5`).
+- **Team**: teamleden beheren met rol en optioneel e-mailadres en
+  telefoonnummer (klikbare mail-/bellinks).
+- **Weekoverzicht**: kant-en-klare tekst om te kopiëren en door te sturen,
+  inclusief afgeronde klussen van vorige week en het blok meterstanden.
+- **Realtime**: past een teamlid iets aan, dan ziet de rest het binnen een
+  seconde, zonder verversen.
+- **PWA**: op iPhone en Android op het beginscherm te zetten, als app
+  zonder app store.
+
+## De volledige route: van nul naar online
+
+Je hebt drie gratis accounts nodig. Maak ze zelf aan; deel wachtwoorden
+nooit via chat of e-mail.
+
+### Stap 1 — Supabase (database en inloggen)
+
+1. Ga naar [supabase.com](https://supabase.com), maak een account en start
+   een **New project**. Kies als regio bijvoorbeeld **Frankfurt
+   (eu-central-1)** en bedenk een sterk databasewachtwoord (bewaar het in
+   je wachtwoordmanager; de app heeft het niet nodig).
+2. Open in het dashboard de **SQL Editor** → **New query**, plak de hele
+   inhoud van [`supabase/schema.sql`](supabase/schema.sql) en klik op
+   **Run**. Daarmee staan de tabellen (`profiles`, `team_members`,
+   `tasks`, `task_assignees`, `meter_readings`), de beveiliging
+   (Row Level Security: alleen ingelogde teamleden) en realtime klaar.
+   Het script is veilig om nog een keer te draaien.
+3. Ga naar **Project Settings → API** en noteer:
+   - **Project URL** → wordt `VITE_SUPABASE_URL`
+   - **anon public** key → wordt `VITE_SUPABASE_ANON_KEY`
+
+   De anon key mag in de browser staan; de beveiliging zit in de
+   Row Level Security-regels. Zet **nooit** de `service_role` key in de
+   app, in `.env` of in Vercel.
+4. Bepaal wie zich mag aanmelden: **Authentication → Providers → Email**.
+   Wil je dat alleen uitgenodigde teamleden een account krijgen, zet dan
+   **Allow new users to sign up** uit en nodig teamleden uit via
+   **Authentication → Users → Invite user**. Laat je aanmelden open staan,
+   dan kan iedereen met de link een account maken en meekijken — voor
+   contactgegevens van het team is uitnodigen de veiligere keuze.
+
+### Stap 2 — Lokaal draaien (optioneel, om te testen)
+
+```bash
+npm install
+cp .env.example .env   # vul daarna de twee Supabase-waarden in .env in
+npm run dev
+```
+
+Open de link die Vite toont (meestal http://localhost:5173). Zonder
+ingevulde `.env` toont de app een uitlegpagina in plaats van te crashen.
+Productiebuild controleren: `npm run build`.
+
+### Stap 3 — GitHub (versiebeheer)
+
+1. Maak een account op [github.com](https://github.com) als je die nog
+   niet hebt.
+2. Maak een nieuwe, **private** repository, bijvoorbeeld
+   `onderhoudsplanner-rozendaal`. Vink geen README/.gitignore aan; die
+   zitten al in dit project.
+3. Koppel deze map aan de repository en push:
+
+```bash
+git remote add origin https://github.com/JOUW-NAAM/onderhoudsplanner-rozendaal.git
+git branch -M main
+git push -u origin main
+```
+
+Het `.env`-bestand staat in `.gitignore` en gaat dus niet mee naar GitHub.
+Controleer dat altijd even vóór je pusht.
+
+### Stap 4 — Vercel (hosting)
+
+1. Maak een account op [vercel.com](https://vercel.com) en koppel het aan
+   je GitHub-account.
+2. Kies **Add New → Project** en importeer de repository
+   `onderhoudsplanner-rozendaal`. Vercel herkent Vite automatisch
+   (build command `npm run build`, output `dist`).
+3. Zet vóór de eerste deploy onder **Environment Variables** dezelfde twee
+   waarden als in je `.env`:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Klik op **Deploy**. Daarna staat de planner online op een
+   `*.vercel.app`-adres. Elke wijziging die je naar GitHub pusht, wordt
+   automatisch opnieuw gebouwd; een aparte branch krijgt een eigen
+   testlink (preview) en pas samenvoegen met `main` maakt het live.
+5. Optioneel: koppel in Vercel een eigen domeinnaam, bijvoorbeeld
+   `onderhoud.kasteelrozendaal.nl` (alleen als dat domein van jullie is).
+
+### Stap 5 — Team aan boord
+
+1. Nodig de teamleden uit in Supabase (**Authentication → Users → Invite
+   user**) of laat ze zichzelf aanmelden als je dat open hebt laten staan.
+2. Stuur ze de Vercel-link. Op de telefoon: open de link in de browser en
+   kies **Zet op beginscherm** (iPhone: deelknop; Android: menu), dan
+   voelt het als een app.
+3. Voeg in het tabblad **Team** de teamleden toe (met optioneel e-mail en
+   telefoon), plan de eerste werkzaamheden en voer op de eerstvolgende
+   1e donderdag de meterstanden in.
+
+## Kosten
+
+Voor een onderhoudsteam past alles in de gratis lagen van Supabase,
+GitHub en Vercel. Let op de grenzen van die gratis lagen (bijvoorbeeld
+databasegrootte en bandbreedte); bij normaal teamgebruik kom je daar
+niet aan. Een eigen domeinnaam is het enige dat geld kan kosten.
+
+## Projectstructuur
+
+```
+index.html                  startpagina, PWA-manifest-koppeling
+public/                     logo, kasteelfoto, manifest.webmanifest
+src/App.tsx                 alle schermen (overzicht, planning, meters, team, weekoverzicht)
+src/lib.ts                  types en datumhulpen (o.a. 1e donderdag)
+src/supabase.ts             Supabase-koppeling uit .env
+src/styles.css              opmaak (logo links, kasteelfoto in de kop)
+supabase/schema.sql         tabellen + Row Level Security + realtime
+.env.example                voorbeeld voor de twee Supabase-waarden
+```
+
+## Veiligheid in het kort
+
+- De database is direct vanuit de browser bereikbaar; de Row Level
+  Security-regels in `supabase/schema.sql` zijn de echte beveiliging:
+  alleen ingelogde gebruikers kunnen lezen en schrijven.
+- De `anon` key is bedoeld om in de browser te staan. De
+  `service_role` key omzeilt alle beveiliging en hoort nergens in dit
+  project thuis.
+- Contactgegevens van teamleden staan in de database en zijn alleen
+  zichtbaar voor ingelogde teamleden. Deel ze niet buiten het team.
+- Wachtwoorden van teamleden beheert Supabase; niemand hoeft ze te delen.

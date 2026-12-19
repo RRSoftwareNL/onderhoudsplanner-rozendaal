@@ -1,0 +1,265 @@
+-- ============================================================================
+-- Onderhoudsplanner Kasteel Rozendaal — Supabase-schema
+-- ============================================================================
+-- Plak dit hele bestand in de Supabase SQL-editor (dashboard -> SQL Editor
+-- -> New query) en klik op "Run". Het maakt alle tabellen, de beveiliging
+-- (Row Level Security) en realtime aan. Het script is veilig om nog een
+-- keer te draaien: bestaande tabellen en gegevens blijven staan.
+--
+-- Beveiligingsmodel: alleen ingelogde gebruikers (Supabase Auth,
+-- e-mail/wachtwoord) kunnen iets lezen of schrijven. Wie niet is
+-- ingelogd, ziet niets. Wie zich kan aanmelden, bepaal je zelf in het
+-- dashboard onder Authentication -> Providers -> Email: zet
+-- "Allow new users to sign up" uit als alleen uitgenodigde teamleden
+-- een account mogen hebben, en nodig teamleden dan uit via
+-- Authentication -> Users -> Invite user.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ----------------------------------------------------------------------------
+-- Profielen: één rij per ingelogde gebruiker, automatisch aangemaakt
+-- bij aanmelden (zie trigger onderaan).
+-- ----------------------------------------------------------------------------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  email text not null,
+  display_name text,
+  created_at timestamptz not null default now()
+);
+
+-- ----------------------------------------------------------------------------
+-- Teamleden van het onderhoudsteam. Dit zijn de mensen aan wie klussen
+-- worden toegewezen; ze hoeven niet allemaal een login te hebben.
+-- ----------------------------------------------------------------------------
+create table if not exists public.team_members (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  role text,
+  email text,
+  phone text,
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ----------------------------------------------------------------------------
+-- Werkzaamheden.
+--   recurrence: none | weekly | biweekly | monthly | monthly_first_thursday
+--               | quarterly | semiannual | yearly
+--   priority:   laag | normaal | hoog
+--   status:     open | afgerond
+-- ----------------------------------------------------------------------------
+create table if not exists public.tasks (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  location text,
+  category text,
+  due_date date,
+  priority text not null default 'normaal'
+    check (priority in ('laag', 'normaal', 'hoog')),
+  duration_minutes integer check (duration_minutes is null or duration_minutes > 0),
+  recurrence text not null default 'none'
+    check (recurrence in (
+      'none', 'weekly', 'biweekly', 'monthly', 'monthly_first_thursday',
+      'quarterly', 'semiannual', 'yearly'
+    )),
+  notes text,
+  status text not null default 'open'
+    check (status in ('open', 'afgerond')),
+  completed_at timestamptz,
+  completed_by text,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- ----------------------------------------------------------------------------
+-- Toewijzingen: meerdere personen per klus.
+-- ----------------------------------------------------------------------------
+create table if not exists public.task_assignees (
+  task_id uuid not null references public.tasks (id) on delete cascade,
+  team_member_id uuid not null references public.team_members (id) on delete cascade,
+  primary key (task_id, team_member_id)
+);
+
+-- ----------------------------------------------------------------------------
+-- Meterstanden en metingen. Alles wordt alleen opgenomen op de
+-- 1e donderdag van de maand (de app vult die datum voor en waarschuwt
+-- bij een andere datum, maar blokkeert niet).
+--   kind: gas (m3) | elektriciteit (kWh) | water (m3)
+--         | legionella (doorspoelen ja/nee + watertemperatuur + duur)
+--         | temperatuur (graden C)
+-- Bij gas/elektriciteit/water/temperatuur staat de stand of waarde in
+-- "value". Bij legionella: flushed (doorgespoeld), flush_minutes en
+-- water_temperature_c.
+-- ----------------------------------------------------------------------------
+create table if not exists public.meter_readings (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null
+    check (kind in ('gas', 'elektriciteit', 'water', 'legionella', 'temperatuur')),
+  reading_date date not null,
+  location text,
+  value numeric,
+  flushed boolean,
+  flush_minutes integer check (flush_minutes is null or flush_minutes >= 0),
+  water_temperature_c numeric,
+  recorded_by text,
+  notes text,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists tasks_due_date_idx on public.tasks (due_date);
+create index if not exists tasks_status_idx on public.tasks (status);
+create index if not exists task_assignees_member_idx
+  on public.task_assignees (team_member_id);
+create index if not exists meter_readings_kind_date_idx
+  on public.meter_readings (kind, reading_date desc);
+
+-- ----------------------------------------------------------------------------
+-- updated_at automatisch bijwerken
+-- ----------------------------------------------------------------------------
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists team_members_updated_at on public.team_members;
+create trigger team_members_updated_at
+  before update on public.team_members
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists tasks_updated_at on public.tasks;
+create trigger tasks_updated_at
+  before update on public.tasks
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists meter_readings_updated_at on public.meter_readings;
+create trigger meter_readings_updated_at
+  before update on public.meter_readings
+  for each row execute function public.set_updated_at();
+
+-- ----------------------------------------------------------------------------
+-- Profiel automatisch aanmaken als iemand zich aanmeldt
+-- ----------------------------------------------------------------------------
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, display_name)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data ->> 'display_name', split_part(new.email, '@', 1))
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ----------------------------------------------------------------------------
+-- Row Level Security: alleen ingelogde teamleden kunnen lezen/schrijven.
+-- Dit is de echte beveiliging, want de database is direct vanuit de
+-- browser bereikbaar met de anon key.
+-- ----------------------------------------------------------------------------
+alter table public.profiles enable row level security;
+alter table public.team_members enable row level security;
+alter table public.tasks enable row level security;
+alter table public.task_assignees enable row level security;
+alter table public.meter_readings enable row level security;
+
+drop policy if exists "profiles: ingelogd lezen" on public.profiles;
+create policy "profiles: ingelogd lezen"
+  on public.profiles for select
+  to authenticated
+  using (true);
+
+drop policy if exists "profiles: eigen profiel bijwerken" on public.profiles;
+create policy "profiles: eigen profiel bijwerken"
+  on public.profiles for update
+  to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+drop policy if exists "team_members: ingelogd alles" on public.team_members;
+create policy "team_members: ingelogd alles"
+  on public.team_members for all
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "tasks: ingelogd alles" on public.tasks;
+create policy "tasks: ingelogd alles"
+  on public.tasks for all
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "task_assignees: ingelogd alles" on public.task_assignees;
+create policy "task_assignees: ingelogd alles"
+  on public.task_assignees for all
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "meter_readings: ingelogd alles" on public.meter_readings;
+create policy "meter_readings: ingelogd alles"
+  on public.meter_readings for all
+  to authenticated
+  using (true)
+  with check (true);
+
+-- ----------------------------------------------------------------------------
+-- Realtime: wijzigingen in werkzaamheden en meterstanden meteen zichtbaar
+-- bij iedereen die de app open heeft, zonder verversen.
+-- ----------------------------------------------------------------------------
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'tasks'
+  ) then
+    alter publication supabase_realtime add table public.tasks;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'meter_readings'
+  ) then
+    alter publication supabase_realtime add table public.meter_readings;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'team_members'
+  ) then
+    alter publication supabase_realtime add table public.team_members;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'task_assignees'
+  ) then
+    alter publication supabase_realtime add table public.task_assignees;
+  end if;
+end;
+$$;
