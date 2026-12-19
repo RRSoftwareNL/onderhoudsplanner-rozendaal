@@ -56,6 +56,11 @@ nooit via chat of e-mail.
    `tasks`, `task_assignees`, `meter_readings`), de beveiliging
    (Row Level Security: alleen ingelogde teamleden) en realtime klaar.
    Het script is veilig om nog een keer te draaien.
+   Wil je niet met een lege planning beginnen, draai daarna ook
+   [`supabase/seed-startklussen.sql`](supabase/seed-startklussen.sql):
+   dat zet de meteropname op donderdag 7 januari 2027 en de tien vaste
+   klussen klaar (datum en teamleden kies je zelf in de app). Ook dat
+   script is veilig om nog een keer te draaien.
 3. Ga naar **Project Settings → API** en noteer:
    - **Project URL** → wordt `VITE_SUPABASE_URL`
    - **anon public** key → wordt `VITE_SUPABASE_ANON_KEY`
@@ -115,8 +120,17 @@ Controleer dat altijd even vóór je pusht.
    `*.vercel.app`-adres. Elke wijziging die je naar GitHub pusht, wordt
    automatisch opnieuw gebouwd; een aparte branch krijgt een eigen
    testlink (preview) en pas samenvoegen met `main` maakt het live.
-5. Optioneel: koppel in Vercel een eigen domeinnaam, bijvoorbeeld
+5. Zet daarna in Supabase onder **Authentication → URL Configuration**
+   de **Site URL** op je Vercel-adres (bijvoorbeeld
+   `https://onderhoudsplanner-rozendaal.vercel.app`, zonder `/` aan het
+   einde) en voeg datzelfde adres met `/**` erachter toe aan
+   **Redirect URLs**. Doe dit vóór je het eerste account aanmaakt of
+   teamleden uitnodigt: anders wijst de bevestigingslink in de e-mail
+   naar `localhost:3000` in plaats van naar de planner.
+6. Optioneel: koppel in Vercel een eigen domeinnaam, bijvoorbeeld
    `onderhoud.kasteelrozendaal.nl` (alleen als dat domein van jullie is).
+   Pas daarna ook de Site URL en Redirect URLs in Supabase aan naar dat
+   domein.
 
 ### Stap 5 — Team aan boord
 
