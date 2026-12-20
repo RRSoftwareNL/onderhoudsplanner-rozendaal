@@ -215,6 +215,14 @@ a {
   color: var(--muted);
 }
 
+.badge-admin {
+  background: var(--green);
+  color: #fff;
+  margin-left: 6px;
+  text-shadow: none;
+  vertical-align: middle;
+}
+
 .btn {
   border: 1px solid var(--border);
   background: #fff;

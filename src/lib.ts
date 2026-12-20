@@ -13,6 +13,13 @@ export type Recurrence =
   | 'yearly';
 export type MeterKind = 'gas' | 'elektriciteit' | 'water' | 'legionella' | 'temperatuur';
 
+export interface Profile {
+  id: string;
+  email: string;
+  display_name: string | null;
+  is_admin: boolean;
+}
+
 export interface TeamMember {
   id: string;
   name: string;

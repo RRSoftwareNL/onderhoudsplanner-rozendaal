@@ -17,6 +17,19 @@ Gebouwd volgens het vierlagenmodel:
 
 - **Inloggen** via Supabase Auth (e-mail/wachtwoord). Alleen ingelogde
   teamleden kunnen iets zien of wijzigen.
+- **Beheerders**: alleen beheerders kunnen teamleden en meetpunten
+  toevoegen, wijzigen, verwijderen of importeren. Iedereen met een
+  account kan alles bekijken en werkzaamheden en meterstanden bewerken.
+  Een beheerder herken je aan de badge **Beheerder**; in het tabblad
+  Team, sectie **Beheerders**, kan een beheerder andere accounts
+  beheerder maken of hun beheerdersrechten afnemen (met bevestiging).
+  De laatste beheerder kan zichzelf niet degraderen. Bestaande
+  projecten draaien eenmalig [`supabase/admin.sql`](supabase/admin.sql)
+  in de SQL Editor en maken daarna de eerste beheerder aan met
+  `update public.profiles set is_admin = true where email = '...';`
+  (eigen e-mailadres invullen; volledige instructie staat bovenaan
+  `admin.sql`). Nieuwe installs krijgen dit al via `schema.sql`, maar
+  ook dan moet de eerste beheerder eenmalig zo worden aangewezen.
 - **Overzicht**: te laat, vandaag en komende 7 dagen, plus de laatste
   meteropname per soort.
 - **Planning**: werkzaamheden met plek, categorie, datum, prioriteit,
@@ -70,7 +83,8 @@ Gebouwd volgens het vierlagenmodel:
   om de meetpunten-tabel aan te maken (nieuwe installs krijgen hem al
   via `schema.sql`).
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
-  telefoonnummer (klikbare mail-/bellinks).
+  telefoonnummer (klikbare mail-/bellinks). Toevoegen, wijzigen en
+  verwijderen kan alleen een beheerder; anderen zien de lijst alleen.
 - **Weekoverzicht**: kant-en-klare tekst om te kopiëren en door te sturen,
   inclusief afgeronde klussen van vorige week en het blok meterstanden.
 - **Realtime**: past een teamlid iets aan, dan ziet de rest het binnen een
@@ -95,6 +109,13 @@ nooit via chat of e-mail.
    `tasks`, `task_assignees`, `meter_readings`, `meter_points`), de beveiliging
    (Row Level Security: alleen ingelogde teamleden) en realtime klaar.
    Het script is veilig om nog een keer te draaien.
+   Maak daarna jezelf beheerder: maak eerst je account aan in de app,
+   log één keer in en draai in de SQL Editor
+   `update public.profiles set is_admin = true where email = '...';`
+   met je eigen e-mailadres. Zonder beheerder kan niemand teamleden of
+   meetpunten beheren. (Bestaat je project al van vóór de
+   beheerdersfunctie, draai dan eerst
+   [`supabase/admin.sql`](supabase/admin.sql) en daarna dezelfde regel.)
    Wil je niet met een lege planning beginnen, draai daarna ook
    [`supabase/seed-startklussen.sql`](supabase/seed-startklussen.sql):
    dat zet de meteropname op donderdag 7 januari 2027 en de tien vaste
@@ -178,9 +199,11 @@ Controleer dat altijd even vóór je pusht.
 2. Stuur ze de Vercel-link. Op de telefoon: open de link in de browser en
    kies **Zet op beginscherm** (iPhone: deelknop; Android: menu), dan
    voelt het als een app.
-3. Voeg in het tabblad **Team** de teamleden toe (met optioneel e-mail en
-   telefoon), plan de eerste werkzaamheden en voer op de eerstvolgende
-   1e donderdag de meterstanden in.
+3. Voeg als beheerder in het tabblad **Team** de teamleden toe (met
+   optioneel e-mail en telefoon), plan de eerste werkzaamheden en voer
+   op de eerstvolgende 1e donderdag de meterstanden in. Wil je dat
+   iemand anders ook teamleden en meetpunten mag beheren, maak die
+   persoon dan beheerder in de sectie **Beheerders** in dat tabblad.
 
 ## Kosten
 
@@ -199,6 +222,8 @@ src/lib.ts                  types en datumhulpen (o.a. 1e donderdag)
 src/supabase.ts             Supabase-koppeling uit .env
 src/styles.css              opmaak (logo links, kasteelfoto in de kop)
 supabase/schema.sql         tabellen + Row Level Security + realtime
+supabase/admin.sql          beheerders voor bestaande projecten (eenmalig)
+supabase/meetpunten.sql     meetpunten-tabel voor bestaande projecten
 .env.example                voorbeeld voor de twee Supabase-waarden
 ```
 
@@ -206,7 +231,11 @@ supabase/schema.sql         tabellen + Row Level Security + realtime
 
 - De database is direct vanuit de browser bereikbaar; de Row Level
   Security-regels in `supabase/schema.sql` zijn de echte beveiliging:
-  alleen ingelogde gebruikers kunnen lezen en schrijven.
+  alleen ingelogde gebruikers kunnen lezen en schrijven, en teamleden
+  en meetpunten wijzigen kan alleen een beheerder
+  (`profiles.is_admin`). Niemand kan zichzelf vanuit de app beheerder
+  maken; dat kan alleen een bestaande beheerder of direct via SQL in
+  het Supabase-dashboard.
 - De `anon` key is bedoeld om in de browser te staan. De
   `service_role` key omzeilt alle beveiliging en hoort nergens in dit
   project thuis.

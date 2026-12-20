@@ -8,7 +8,11 @@
 --
 -- Beveiligingsmodel: alleen ingelogde gebruikers (Supabase Auth,
 -- e-mail/wachtwoord) kunnen iets lezen of schrijven. Wie niet is
--- ingelogd, ziet niets. Wie zich kan aanmelden, bepaal je zelf in het
+-- ingelogd, ziet niets. Teamleden en meetpunten wijzigen kan alleen een
+-- beheerder (profiles.is_admin); werkzaamheden en meterstanden blijven
+-- voor alle ingelogden bewerkbaar. Bestaande projecten: draai eenmalig
+-- supabase/admin.sql en maak jezelf daarna beheerder (zie dat bestand).
+-- Wie zich kan aanmelden, bepaal je zelf in het
 -- dashboard onder Authentication -> Providers -> Email: zet
 -- "Allow new users to sign up" uit als alleen uitgenodigde teamleden
 -- een account mogen hebben, en nodig teamleden dan uit via
@@ -25,8 +29,61 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null,
   display_name text,
+  is_admin boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- Voor bestaande projecten waar profiles al bestond zonder is_admin.
+alter table public.profiles
+  add column if not exists is_admin boolean not null default false;
+
+-- Helper: is de ingelogde gebruiker beheerder? security definer, zodat
+-- de functie het profiel kan lezen zonder RLS-recursie op profiles.
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select p.is_admin from public.profiles p where p.id = auth.uid()),
+    false
+  );
+$$;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+
+-- Alleen een beheerder mag beheerdersrechten wijzigen via de app, en de
+-- laatste beheerder kan zichzelf niet degraderen. Directe SQL in de
+-- SQL Editor (geen ingelogde gebruiker) blijft werken, zodat de eerste
+-- beheerder zichzelf kan aanwijzen:
+--   update public.profiles set is_admin = true where email = '...';
+create or replace function public.protect_profile_admin()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.is_admin is distinct from old.is_admin and auth.uid() is not null then
+    if not public.is_admin() then
+      raise exception 'Alleen een beheerder kan beheerdersrechten wijzigen.';
+    end if;
+    if old.is_admin and not new.is_admin
+       and (select count(*) from public.profiles where is_admin) <= 1 then
+      raise exception 'De laatste beheerder kan zichzelf niet degraderen. Maak eerst iemand anders beheerder.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_protect_admin on public.profiles;
+create trigger profiles_protect_admin
+  before update on public.profiles
+  for each row execute function public.protect_profile_admin();
 
 -- ----------------------------------------------------------------------------
 -- Teamleden van het onderhoudsteam. Dit zijn de mensen aan wie klussen
@@ -202,8 +259,10 @@ create trigger on_auth_user_created
 
 -- ----------------------------------------------------------------------------
 -- Row Level Security: alleen ingelogde teamleden kunnen lezen/schrijven.
--- Dit is de echte beveiliging, want de database is direct vanuit de
--- browser bereikbaar met de anon key.
+-- Teamleden en meetpunten wijzigen kan alleen een beheerder; taken en
+-- meterstanden blijven voor alle ingelogden bewerkbaar. Dit is de echte
+-- beveiliging, want de database is direct vanuit de browser bereikbaar
+-- met de anon key.
 -- ----------------------------------------------------------------------------
 alter table public.profiles enable row level security;
 alter table public.team_members enable row level security;
@@ -219,18 +278,38 @@ create policy "profiles: ingelogd lezen"
   using (true);
 
 drop policy if exists "profiles: eigen profiel bijwerken" on public.profiles;
-create policy "profiles: eigen profiel bijwerken"
+drop policy if exists "profiles: eigen of beheerder bijwerken" on public.profiles;
+create policy "profiles: eigen of beheerder bijwerken"
   on public.profiles for update
   to authenticated
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  using (auth.uid() = id or public.is_admin())
+  with check (auth.uid() = id or public.is_admin());
 
 drop policy if exists "team_members: ingelogd alles" on public.team_members;
-create policy "team_members: ingelogd alles"
-  on public.team_members for all
+drop policy if exists "team_members: ingelogd lezen" on public.team_members;
+create policy "team_members: ingelogd lezen"
+  on public.team_members for select
   to authenticated
-  using (true)
-  with check (true);
+  using (true);
+
+drop policy if exists "team_members: beheerder toevoegen" on public.team_members;
+create policy "team_members: beheerder toevoegen"
+  on public.team_members for insert
+  to authenticated
+  with check (public.is_admin());
+
+drop policy if exists "team_members: beheerder wijzigen" on public.team_members;
+create policy "team_members: beheerder wijzigen"
+  on public.team_members for update
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "team_members: beheerder verwijderen" on public.team_members;
+create policy "team_members: beheerder verwijderen"
+  on public.team_members for delete
+  to authenticated
+  using (public.is_admin());
 
 drop policy if exists "tasks: ingelogd alles" on public.tasks;
 create policy "tasks: ingelogd alles"
@@ -254,11 +333,30 @@ create policy "meter_readings: ingelogd alles"
   with check (true);
 
 drop policy if exists "meter_points: ingelogd alles" on public.meter_points;
-create policy "meter_points: ingelogd alles"
-  on public.meter_points for all
+drop policy if exists "meter_points: ingelogd lezen" on public.meter_points;
+create policy "meter_points: ingelogd lezen"
+  on public.meter_points for select
   to authenticated
-  using (true)
-  with check (true);
+  using (true);
+
+drop policy if exists "meter_points: beheerder toevoegen" on public.meter_points;
+create policy "meter_points: beheerder toevoegen"
+  on public.meter_points for insert
+  to authenticated
+  with check (public.is_admin());
+
+drop policy if exists "meter_points: beheerder wijzigen" on public.meter_points;
+create policy "meter_points: beheerder wijzigen"
+  on public.meter_points for update
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "meter_points: beheerder verwijderen" on public.meter_points;
+create policy "meter_points: beheerder verwijderen"
+  on public.meter_points for delete
+  to authenticated
+  using (public.is_admin());
 
 -- ----------------------------------------------------------------------------
 -- Realtime: wijzigingen in werkzaamheden en meterstanden meteen zichtbaar
@@ -266,6 +364,14 @@ create policy "meter_points: ingelogd alles"
 -- ----------------------------------------------------------------------------
 do $$
 begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+
   if not exists (
     select 1 from pg_publication_tables
     where pubname = 'supabase_realtime'

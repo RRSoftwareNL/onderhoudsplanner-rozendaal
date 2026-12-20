@@ -48,15 +48,55 @@ create trigger meter_points_updated_at
   before update on public.meter_points
   for each row execute function public.set_updated_at();
 
--- Alleen ingelogde teamleden kunnen meetpunten lezen en wijzigen.
+-- Alle ingelogde teamleden kunnen meetpunten lezen; alleen beheerders
+-- kunnen ze wijzigen. Vereist de beheerdersfunctie uit schema.sql of
+-- admin.sql; draai een van die bestanden eerst als is_admin() ontbreekt.
+alter table public.profiles
+  add column if not exists is_admin boolean not null default false;
+
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(
+    (select p.is_admin from public.profiles p where p.id = auth.uid()),
+    false
+  );
+$$;
+
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+
 alter table public.meter_points enable row level security;
 
 drop policy if exists "meter_points: ingelogd alles" on public.meter_points;
-create policy "meter_points: ingelogd alles"
-  on public.meter_points for all
+drop policy if exists "meter_points: ingelogd lezen" on public.meter_points;
+create policy "meter_points: ingelogd lezen"
+  on public.meter_points for select
   to authenticated
-  using (true)
-  with check (true);
+  using (true);
+
+drop policy if exists "meter_points: beheerder toevoegen" on public.meter_points;
+create policy "meter_points: beheerder toevoegen"
+  on public.meter_points for insert
+  to authenticated
+  with check (public.is_admin());
+
+drop policy if exists "meter_points: beheerder wijzigen" on public.meter_points;
+create policy "meter_points: beheerder wijzigen"
+  on public.meter_points for update
+  to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "meter_points: beheerder verwijderen" on public.meter_points;
+create policy "meter_points: beheerder verwijderen"
+  on public.meter_points for delete
+  to authenticated
+  using (public.is_admin());
 
 -- Realtime: een import of wijziging meteen zichtbaar bij iedereen.
 do $$

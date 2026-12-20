@@ -21,6 +21,7 @@ import {
   type MeterPoint,
   type MeterReading,
   type Priority,
+  type Profile,
   type Recurrence,
   type Task,
   type TaskAssignee,
@@ -42,7 +43,32 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'weekoverzicht', label: 'Weekoverzicht' },
 ];
 
-function Header({ session, onSignOut }: { session: Session | null; onSignOut?: () => void }) {
+// Foutmeldingen netjes in het Nederlands, ook RLS-weigeringen van Supabase
+// (die komen als Engels object binnen, niet als Error).
+function friendlyError(err: unknown, fallback: string): string {
+  const obj = (err ?? {}) as { message?: string; code?: string };
+  const message = err instanceof Error ? err.message : (obj.message ?? '');
+  if (
+    obj.code === '42501' ||
+    /row-level security|permission denied|violates row-level/i.test(message)
+  ) {
+    return 'Je hebt hiervoor geen rechten. Alleen een beheerder kan dit aanpassen.';
+  }
+  if (/duplicate key|already exists/i.test(message)) {
+    return 'Dit bestaat al in de planner (dubbele invoer).';
+  }
+  return message || fallback;
+}
+
+function Header({
+  session,
+  isAdmin,
+  onSignOut,
+}: {
+  session: Session | null;
+  isAdmin?: boolean;
+  onSignOut?: () => void;
+}) {
   return (
     <header className="hero">
       <div className="hero-inner">
@@ -67,7 +93,10 @@ function Header({ session, onSignOut }: { session: Session | null; onSignOut?: (
         </div>
         {session && onSignOut && (
           <div className="hero-user">
-            <span>{session.user.email}</span>
+            <span>
+              {session.user.email}
+              {isAdmin && <span className="badge badge-admin">Beheerder</span>}
+            </span>
             <button type="button" className="btn btn-ghost" onClick={onSignOut}>
               Uitloggen
             </button>
@@ -228,6 +257,9 @@ function LoginPage() {
 // Gegevens laden + realtime
 // ---------------------------------------------------------------------------
 interface PlannerData {
+  profiles: Profile[];
+  isAdmin: boolean;
+  adminMissing: boolean;
   members: TeamMember[];
   tasks: Task[];
   assignees: TaskAssignee[];
@@ -240,6 +272,8 @@ interface PlannerData {
 }
 
 function usePlannerData(session: Session | null): PlannerData {
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [adminMissing, setAdminMissing] = useState(false);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [assignees, setAssignees] = useState<TaskAssignee[]>([]);
@@ -251,7 +285,11 @@ function usePlannerData(session: Session | null): PlannerData {
 
   const reload = useCallback(async () => {
     if (!supabase) return;
-    const [m, t, a, r, mp] = await Promise.all([
+    const [prof, m, t, a, r, mp] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, email, display_name, is_admin')
+        .order('email'),
       supabase.from('team_members').select('*').order('name'),
       supabase.from('tasks').select('*').order('due_date', { ascending: true, nullsFirst: false }),
       supabase.from('task_assignees').select('*'),
@@ -262,6 +300,25 @@ function usePlannerData(session: Session | null): PlannerData {
         .order('created_at', { ascending: false }),
       supabase.from('meter_points').select('*').order('soort').order('plek'),
     ]);
+    // Ontbreekt de is_admin-kolom nog (admin.sql niet gedraaid), dan
+    // blijft de planner werken, maar kan niemand teamleden of meetpunten
+    // beheren tot een beheerder is aangewezen.
+    if (prof.error) {
+      const fallback = await supabase
+        .from('profiles')
+        .select('id, email, display_name')
+        .order('email');
+      setAdminMissing(true);
+      setProfiles(
+        ((fallback.data ?? []) as Omit<Profile, 'is_admin'>[]).map((row) => ({
+          ...row,
+          is_admin: false,
+        })),
+      );
+    } else {
+      setAdminMissing(false);
+      setProfiles((prof.data ?? []) as Profile[]);
+    }
     const firstError = m.error ?? t.error ?? a.error ?? r.error;
     if (firstError) {
       setError(
@@ -284,6 +341,15 @@ function usePlannerData(session: Session | null): PlannerData {
   useEffect(() => {
     if (!session || !supabase) return;
     void reload();
+    // Profielen op een apart kanaal: zolang admin.sql nog niet is gedraaid
+    // zit profiles nog niet in de realtime-publicatie, en dat mag de rest
+    // van realtime niet raken.
+    const profilesChannel = supabase
+      .channel('rozendaal-profielen')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () =>
+        void reload(),
+      )
+      .subscribe();
     const channel = supabase
       .channel('rozendaal-planner')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => void reload())
@@ -302,10 +368,27 @@ function usePlannerData(session: Session | null): PlannerData {
       .subscribe();
     return () => {
       void supabase?.removeChannel(channel);
+      void supabase?.removeChannel(profilesChannel);
     };
   }, [session, reload]);
 
-  return { members, tasks, assignees, readings, meterPoints, meterPointsMissing, loading, error, reload };
+  const isAdmin = Boolean(
+    session && profiles.some((profile) => profile.id === session.user.id && profile.is_admin),
+  );
+  return {
+    profiles,
+    isAdmin,
+    adminMissing,
+    members,
+    tasks,
+    assignees,
+    readings,
+    meterPoints,
+    meterPointsMissing,
+    loading,
+    error,
+    reload,
+  };
 }
 
 function memberNames(taskId: string, data: PlannerData): string[] {
@@ -1224,7 +1307,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       resetForm();
       await data.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Opslaan mislukt.');
+      setError(friendlyError(err, 'Opslaan mislukt.'));
     } finally {
       setBusy(false);
     }
@@ -1236,7 +1319,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       .from('meter_points')
       .update({ actief: !point.actief })
       .eq('id', point.id);
-    if (err) window.alert(err.message);
+    if (err) window.alert(friendlyError(err, 'Wijzigen mislukt.'));
     await data.reload();
   }
 
@@ -1245,7 +1328,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
     if (!window.confirm(`Meetpunt "${point.plek}" verwijderen? Eerdere opnames blijven staan.`))
       return;
     const { error: err } = await supabase.from('meter_points').delete().eq('id', point.id);
-    if (err) window.alert(err.message);
+    if (err) window.alert(friendlyError(err, 'Verwijderen mislukt.'));
     await data.reload();
   }
 
@@ -1297,7 +1380,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       setPreview(null);
       await data.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Importeren mislukt.');
+      setError(friendlyError(err, 'Importeren mislukt.'));
     } finally {
       setBusy(false);
     }
@@ -1349,21 +1432,29 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
           invoeren en importeren.
         </p>
       )}
+      {!data.isAdmin && (
+        <p className="alert alert-warn">
+          Alleen een beheerder kan meetpunten toevoegen, wijzigen, verwijderen of importeren.
+          Je kunt de lijst hieronder wel bekijken; meterstanden invoeren kan iedereen.
+        </p>
+      )}
       <div className="toolbar">
-        <label className="btn btn-primary file-btn">
-          Importeer meetpunten uit Excel
-          <input
-            type="file"
-            accept=".xlsx,.csv"
-            hidden
-            disabled={busy || data.meterPointsMissing}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void onFileChosen(file);
-            }}
-          />
-        </label>
+        {data.isAdmin && (
+          <label className="btn btn-primary file-btn">
+            Importeer meetpunten uit Excel
+            <input
+              type="file"
+              accept=".xlsx,.csv"
+              hidden
+              disabled={busy || data.meterPointsMissing}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void onFileChosen(file);
+              }}
+            />
+          </label>
+        )}
         <button type="button" className="btn" onClick={downloadExample}>
           Voorbeeld-Excel
         </button>
@@ -1372,12 +1463,14 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
           {data.meterPoints.filter((p) => p.actief).length} actief)
         </span>
       </div>
-      <p className="muted">
-        Excel-indeling: eerste rij koppen <strong>Soort, Plek, Eenheid, Norm, Notities</strong>{' '}
-        (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
-        Omschrijving heten). Soort: gas, elektriciteit, water, legionella of temperatuur.
-      </p>
-      {preview && (
+      {data.isAdmin && (
+        <p className="muted">
+          Excel-indeling: eerste rij koppen <strong>Soort, Plek, Eenheid, Norm, Notities</strong>{' '}
+          (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
+          Omschrijving heten). Soort: gas, elektriciteit, water, legionella of temperatuur.
+        </p>
+      )}
+      {data.isAdmin && preview && (
         <div className="import-preview">
           <h3>Voorbeeld uit {preview.fileName}</h3>
           <p>
@@ -1438,8 +1531,10 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       {error && <p className="alert alert-error">{error}</p>}
       {ok && <p className="alert alert-ok">{ok}</p>}
 
-      <h3>{editingId ? 'Meetpunt bewerken' : 'Meetpunt handmatig toevoegen'}</h3>
-      <form onSubmit={submit} className="form">
+      {data.isAdmin && (
+        <>
+          <h3>{editingId ? 'Meetpunt bewerken' : 'Meetpunt handmatig toevoegen'}</h3>
+          <form onSubmit={submit} className="form">
         <div className="grid-2">
           <label>
             Soort
@@ -1482,8 +1577,10 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
               Annuleren
             </button>
           )}
-        </div>
-      </form>
+            </div>
+          </form>
+        </>
+      )}
 
       {data.meterPoints.length === 0 ? (
         <p className="muted">
@@ -1512,6 +1609,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                           .join(' · ')}
                       </span>
                     </div>
+                    {data.isAdmin && (
                     <div className="row">
                       <button
                         type="button"
@@ -1538,6 +1636,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                         Verwijderen
                       </button>
                     </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -1640,8 +1739,10 @@ function MeterstandenImportSection({
         return;
       }
 
+      // Meetpunten aanmaken mag alleen een beheerder; de standen zelf
+      // importeren kan iedereen.
       let createdPoints = 0;
-      if (!pointsResult.error && finalPreview.newPoints.length > 0) {
+      if (data.isAdmin && !pointsResult.error && finalPreview.newPoints.length > 0) {
         for (let i = 0; i < finalPreview.newPoints.length; i += 200) {
           const chunk = finalPreview.newPoints.slice(i, i + 200).map((p) => ({
             soort: p.soort,
@@ -1685,18 +1786,16 @@ function MeterstandenImportSection({
             : '') +
           (createdPoints > 0
             ? `, ${createdPoints} nieuwe meetpunten aangemaakt`
-            : '') +
+            : !data.isAdmin && finalPreview.newPoints.length > 0
+              ? `, ${finalPreview.newPoints.length} nieuwe meetpunten niet aangemaakt (alleen een beheerder kan meetpunten toevoegen)`
+              : '') +
           '.',
       );
       setRows(null);
       setKindOverrides({});
       await data.reload();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? `Importeren mislukt: ${err.message}`
-          : 'Importeren mislukt.',
-      );
+      setError(`Importeren mislukt: ${friendlyError(err, 'onbekende fout')}`);
       await data.reload();
     } finally {
       setBusy(false);
@@ -1815,7 +1914,9 @@ function MeterstandenImportSection({
               {preview.newPoints.length > 0 &&
                 (data.meterPointsMissing
                   ? `. ${preview.newPoints.length} meetpunten zijn nieuw, maar de meetpunten-tabel bestaat nog niet; draai eerst supabase/meetpunten.sql om ze automatisch aan te maken`
-                  : `. ${preview.newPoints.length} nieuwe meetpunten worden automatisch aangemaakt`)}
+                  : data.isAdmin
+                    ? `. ${preview.newPoints.length} nieuwe meetpunten worden automatisch aangemaakt`
+                    : `. ${preview.newPoints.length} meetpunten zijn nieuw; alleen een beheerder kan ze toevoegen, de standen worden wel geïmporteerd`)}
               .
             </p>
           )}
@@ -2315,7 +2416,100 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
 // ---------------------------------------------------------------------------
 // Team
 // ---------------------------------------------------------------------------
-function TeamTab({ data }: { data: PlannerData }) {
+function BeheerdersSection({ data, session }: { data: PlannerData; session: Session }) {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const adminCount = data.profiles.filter((profile) => profile.is_admin).length;
+
+  async function toggleAdmin(profile: Profile) {
+    if (!supabase) return;
+    const makeAdmin = !profile.is_admin;
+    const question = makeAdmin
+      ? `${profile.email} beheerder maken? Een beheerder kan teamleden en meetpunten toevoegen, wijzigen en verwijderen, en andere beheerders aanwijzen.`
+      : `Beheerdersrechten van ${profile.email} afnemen? Daarna kan dit account teamleden en meetpunten alleen nog bekijken.`;
+    if (!window.confirm(question)) return;
+    setBusyId(profile.id);
+    setError(null);
+    setOk(null);
+    try {
+      const { error: err } = await supabase
+        .from('profiles')
+        .update({ is_admin: makeAdmin })
+        .eq('id', profile.id);
+      if (err) throw err;
+      setOk(
+        makeAdmin
+          ? `${profile.email} is nu beheerder.`
+          : `${profile.email} is geen beheerder meer.`,
+      );
+      await data.reload();
+    } catch (err) {
+      setError(friendlyError(err, 'Beheerdersrechten wijzigen mislukt.'));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>Beheerders</h2>
+      <p className="muted">
+        Alleen beheerders kunnen teamleden en meetpunten toevoegen, wijzigen of verwijderen.
+        Werkzaamheden en meterstanden kan iedereen met een account bewerken. Hieronder zie je
+        alle accounts; als beheerder kun je iemand beheerder maken of de beheerdersrechten
+        afnemen. De laatste beheerder kan zichzelf niet degraderen.
+      </p>
+      {error && <p className="alert alert-error">{error}</p>}
+      {ok && <p className="alert alert-ok">{ok}</p>}
+      {data.profiles.length === 0 ? (
+        <p className="muted">Nog geen accounts gevonden.</p>
+      ) : (
+        <ul className="history">
+          {data.profiles.map((profile) => {
+            const isSelf = profile.id === session.user.id;
+            const lastAdmin = profile.is_admin && adminCount <= 1;
+            return (
+              <li key={profile.id}>
+                <div>
+                  <strong>{profile.display_name || profile.email}</strong>{' '}
+                  {profile.is_admin && <span className="badge badge-admin">Beheerder</span>}
+                  {isSelf && <span className="badge badge-plain">jij</span>}
+                  <br />
+                  <span className="muted">{profile.email}</span>
+                  {lastAdmin && (
+                    <>
+                      <br />
+                      <span className="muted">
+                        Dit is de enige beheerder; maak eerst iemand anders beheerder.
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="row">
+                  <button
+                    type="button"
+                    className={profile.is_admin ? 'btn btn-danger btn-small' : 'btn btn-small'}
+                    disabled={busyId === profile.id || lastAdmin}
+                    onClick={() => toggleAdmin(profile)}
+                  >
+                    {busyId === profile.id
+                      ? 'Bezig…'
+                      : profile.is_admin
+                        ? 'Beheerdersrechten afnemen'
+                        : 'Maak beheerder'}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
   const [email, setEmail] = useState('');
@@ -2359,7 +2553,7 @@ function TeamTab({ data }: { data: PlannerData }) {
       reset();
       await data.reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Opslaan mislukt.');
+      setError(friendlyError(err, 'Opslaan mislukt.'));
     } finally {
       setBusy(false);
     }
@@ -2374,12 +2568,23 @@ function TeamTab({ data }: { data: PlannerData }) {
     )
       return;
     const { error: err } = await supabase.from('team_members').delete().eq('id', member.id);
-    if (err) window.alert(err.message);
+    if (err) window.alert(friendlyError(err, 'Verwijderen mislukt.'));
     await data.reload();
   }
 
   return (
     <div>
+      {data.isAdmin && <BeheerdersSection data={data} session={session} />}
+      {!data.isAdmin && (
+        <section className="card">
+          <h2>Team</h2>
+          <p className="alert alert-warn">
+            Alleen een beheerder kan teamleden toevoegen, wijzigen of verwijderen. Je kunt de
+            teamleden hieronder wel bekijken.
+          </p>
+        </section>
+      )}
+      {data.isAdmin && (
       <section className="card">
         <h2>{editingId ? 'Teamlid bewerken' : 'Teamlid toevoegen'}</h2>
         <p className="muted">
@@ -2422,6 +2627,7 @@ function TeamTab({ data }: { data: PlannerData }) {
           </div>
         </form>
       </section>
+      )}
 
       {data.members.length === 0 ? (
         <p className="muted">Nog geen teamleden toegevoegd.</p>
@@ -2437,7 +2643,15 @@ function TeamTab({ data }: { data: PlannerData }) {
           return (
             <article key={member.id} className="card task">
               <div className="task-head">
-                <h3>{member.name}</h3>
+                <h3>
+                  {member.name}{' '}
+                  {member.email &&
+                    data.profiles.some(
+                      (profile) =>
+                        profile.is_admin &&
+                        profile.email.toLowerCase() === member.email?.toLowerCase(),
+                    ) && <span className="badge badge-admin">Beheerder</span>}
+                </h3>
                 <span className="badge badge-plain">{openCount} open klussen</span>
               </div>
               {member.role && <p className="muted">{member.role}</p>}
@@ -2449,14 +2663,16 @@ function TeamTab({ data }: { data: PlannerData }) {
                 )}
                 {member.phone && <a href={`tel:${member.phone}`}>{member.phone}</a>}
               </p>
-              <div className="row">
-                <button type="button" className="btn" onClick={() => startEdit(member)}>
-                  Bewerken
-                </button>
-                <button type="button" className="btn btn-danger" onClick={() => remove(member)}>
-                  Verwijderen
-                </button>
-              </div>
+              {data.isAdmin && (
+                <div className="row">
+                  <button type="button" className="btn" onClick={() => startEdit(member)}>
+                    Bewerken
+                  </button>
+                  <button type="button" className="btn btn-danger" onClick={() => remove(member)}>
+                    Verwijderen
+                  </button>
+                </div>
+              )}
             </article>
           );
         })
@@ -2623,6 +2839,7 @@ export default function App() {
     <div className="page">
       <Header
         session={session}
+        isAdmin={data.isAdmin}
         onSignOut={() => {
           void supabase?.auth.signOut();
         }}
@@ -2641,6 +2858,14 @@ export default function App() {
       </nav>
       <main className="content">
         {data.error && <p className="alert alert-error">{data.error}</p>}
+        {data.adminMissing && (
+          <p className="alert alert-warn">
+            Beheerders zijn nog niet ingesteld in Supabase. Draai eenmalig{' '}
+            <code>supabase/admin.sql</code> in de SQL Editor en maak jezelf daarna beheerder
+            (instructie staat bovenaan dat bestand). Tot die tijd kan niemand teamleden of
+            meetpunten beheren.
+          </p>
+        )}
         {data.loading ? (
           <p className="muted">Planning laden…</p>
         ) : (
@@ -2648,7 +2873,7 @@ export default function App() {
             {tab === 'overzicht' && <OverviewTab data={data} session={session} />}
             {tab === 'planning' && <PlanningTab data={data} session={session} />}
             {tab === 'meters' && <MetersTab data={data} session={session} />}
-            {tab === 'team' && <TeamTab data={data} />}
+            {tab === 'team' && <TeamTab data={data} session={session} />}
             {tab === 'weekoverzicht' && <WeekTab data={data} />}
           </>
         )}
