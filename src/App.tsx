@@ -234,6 +234,7 @@ function ChoosePasswordPage({
           </p>
         </section>
       </main>
+      <PrivacyFooter />
     </div>
   );
 }
@@ -318,6 +319,147 @@ function Header({
 }
 
 // ---------------------------------------------------------------------------
+// Voetnoot met privacyverklaring (zichtbaar op elk scherm, ook inloggen)
+// ---------------------------------------------------------------------------
+function PrivacyFooter() {
+  const [open, setOpen] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  return (
+    <>
+      <footer className="footer">
+        Onderhoudsteam kasteel Rozendaal · gegevens zijn alleen zichtbaar voor ingelogde
+        teamleden. ·{' '}
+        <button type="button" className="footer-link" onClick={() => setOpen(true)}>
+          Privacyverklaring
+        </button>
+      </footer>
+      {open && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+        >
+          <div
+            className="modal privacy-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="privacy-title"
+          >
+            <div className="modal-head">
+              <h2 id="privacy-title">Privacyverklaring</h2>
+              <button
+                ref={closeRef}
+                type="button"
+                className="btn btn-small"
+                onClick={() => setOpen(false)}
+              >
+                Sluiten
+              </button>
+            </div>
+            <p className="muted">
+              Laatst bijgewerkt: 20 december 2026. Dit is een praktische verklaring voor het
+              onderhoudsteam van kasteel Rozendaal, geen juridisch document.
+            </p>
+
+            <h3>Welke gegevens bewaren we?</h3>
+            <p>
+              Alleen wat nodig is om samen het onderhoud te plannen: je naam en e-mailadres
+              voor je account, eventueel je telefoonnummer en rol als die in de teamlijst zijn
+              ingevuld, en de inhoud van de planner zelf — werkzaamheden, wie een klus doet of
+              heeft afgerond, klussen op de groeilijst, meterstanden en legionella-controles,
+              meetpunten en sleutelnummers. Je wachtwoord wordt door Supabase beveiligd
+              bewaard; niemand van het team kan het zien.
+            </p>
+
+            <h3>Waarvoor gebruiken we ze?</h3>
+            <p>
+              Uitsluitend voor de planning van het onderhoudsteam van kasteel Rozendaal:
+              werkzaamheden verdelen en afronden, meterstanden bijhouden, elkaar kunnen
+              bereiken en overzichten maken voor het team en de coördinatoren. Gegevens worden
+              niet verkocht en niet gebruikt voor advertenties.
+            </p>
+
+            <h3>Wie kan erbij?</h3>
+            <p>
+              Alleen ingelogde teamleden. Iedereen met een account ziet dezelfde planning,
+              teamlijst en meterstanden. Alleen beheerders kunnen teamleden en meetpunten
+              toevoegen, wijzigen of verwijderen en iemand medebeheerder maken. Deel
+              contactgegevens van teamleden niet buiten het team.
+            </p>
+
+            <h3>Waar staan de gegevens?</h3>
+            <ul>
+              <li>
+                <strong>Supabase</strong> bewaart de database en de accounts. Onze projecten
+                staan in de EU-regio Ierland (eu-west-1). Supabase is verwerker met een
+                verwerkersovereenkomst en EU-contractclausules; database, accounts en
+                back-ups blijven in de gekozen regio. Technische logs en support kunnen
+                daarbuiten vallen.
+              </li>
+              <li>
+                <strong>Vercel</strong> host alleen de website. Vercel verwerkt technische
+                gegevens zoals IP-adres en serverlogs, primair in de Verenigde Staten, onder
+                het EU-VS Data Privacy Framework. We gebruiken het gratis Hobby-plan; daarvoor
+                geldt geen formele verwerkersovereenkomst van Vercel.
+              </li>
+              <li>
+                <strong>GitHub</strong> bevat alleen de programmacode van de planner — geen
+                teamgegevens en geen sleutels of wachtwoorden.
+              </li>
+              <li>
+                Als de e-mailmelding bij een nieuw account is ingeschakeld, verstuurt{' '}
+                <strong>Resend</strong> die melding alleen naar de beheerders; daarbij worden
+                de e-mailadressen van de beheerders en het nieuwe account verwerkt.
+              </li>
+            </ul>
+
+            <h3>Hoe lang bewaren we ze?</h3>
+            <p>
+              Zolang ze nodig zijn voor de planning en de historie daarvan, bijvoorbeeld
+              afgeronde klussen en meterstanden. Stop je in het team, dan kan een beheerder je
+              account en je gegevens uit de teamlijst verwijderen.
+            </p>
+
+            <h3>Je rechten</h3>
+            <p>
+              Je kunt een beheerder of coördinator vragen om inzage in je gegevens, om ze te
+              corrigeren of om ze te verwijderen. Klopt je naam, e-mailadres of telefoonnummer
+              niet meer, geef dat dan door, dan wordt het aangepast.
+            </p>
+
+            <h3>Cookies</h3>
+            <p>
+              De planner gebruikt alleen functionele opslag in je browser om ingelogd te
+              blijven. Er zijn geen advertentie- of trackingcookies.
+            </p>
+
+            <h3>Vragen?</h3>
+            <p>
+              Neem contact op met een beheerder of coördinator van het onderhoudsteam. Verandert
+              er iets in hoe we met gegevens omgaan, dan werken we deze verklaring bij en
+              passen we de datum hierboven aan.
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Nog geen Supabase gekoppeld: nette uitleg in plaats van een crash.
 // ---------------------------------------------------------------------------
 function SetupPage() {
@@ -364,6 +506,7 @@ function SetupPage() {
           </p>
         </section>
       </main>
+      <PrivacyFooter />
     </div>
   );
 }
@@ -528,6 +671,7 @@ function LoginPage() {
           </button>
         </section>
       </main>
+      <PrivacyFooter />
     </div>
   );
 }
@@ -4173,6 +4317,7 @@ export default function App() {
         <main className="content">
           <p className="muted">Laden…</p>
         </main>
+        <PrivacyFooter />
       </div>
     );
   }
@@ -4255,10 +4400,7 @@ export default function App() {
           </>
         )}
       </main>
-      <footer className="footer">
-        Onderhoudsteam kasteel Rozendaal · gegevens staan in Supabase en zijn alleen zichtbaar
-        voor ingelogde teamleden.
-      </footer>
+      <PrivacyFooter />
     </div>
   );
 }
