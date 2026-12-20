@@ -3669,6 +3669,191 @@ function NewAccountsSection({ data, session }: { data: PlannerData; session: Ses
   );
 }
 
+// ---------------------------------------------------------------------------
+// Teamlid uitnodigen (alleen beheerders)
+// ---------------------------------------------------------------------------
+// De knoppen hiervoor staan alleen in beeld als data.isAdmin waar is, en
+// de Edge Function invite-member controleert server-side ook nog eens
+// profiles.is_admin. Zo kan een niet-beheerder ook via een directe
+// aanroep niemand uitnodigen. Zelf aanmelden ("Allow new users to sign
+// up") hoeft hiervoor nooit open te staan.
+interface InviteMemberInput {
+  email: string;
+  name?: string;
+  role?: string;
+}
+
+interface InviteResponse {
+  ok?: boolean;
+  email?: string;
+  message?: string;
+  error?: string;
+  code?: string;
+}
+
+async function inviteTeamMember(input: InviteMemberInput): Promise<string> {
+  if (!supabase) throw new Error('Supabase is nog niet gekoppeld.');
+  const email = input.email.trim().toLowerCase();
+  const { data, error } = await supabase.functions.invoke<InviteResponse>('invite-member', {
+    body: {
+      email,
+      name: input.name?.trim() || undefined,
+      role: input.role?.trim() || undefined,
+      redirectTo: window.location.origin,
+    },
+  });
+  if (!error && data?.ok) {
+    return (
+      data.message ??
+      `Uitnodiging verstuurd naar ${email}. Het teamlid klikt op de link in de e-mail en kiest in de planner een wachtwoord.`
+    );
+  }
+
+  // Fout van de Edge Function: de nette Nederlandse melding en code
+  // staan in de response body.
+  let payload: InviteResponse | null = data ?? null;
+  let status: number | undefined;
+  const context = (error as { context?: Response } | null)?.context;
+  if (context && typeof context.status === 'number') {
+    status = context.status;
+    try {
+      payload = (await context.clone().json()) as InviteResponse;
+    } catch {
+      // Geen JSON-body; hieronder valt de melding terug op de status.
+    }
+  }
+  const code = payload?.code;
+  const serverError = payload?.error;
+  const message = error instanceof Error ? error.message : '';
+
+  if (status === 404 || /function.*not found|not found.*function/i.test(message)) {
+    throw new Error(
+      'De uitnodigfunctie "invite-member" is nog niet gedeployed in dit Supabase-project. Deploy hem eenmalig via Supabase → Edge Functions → Deploy a new function → Via editor (naam: invite-member, code uit supabase/functions/invite-member/index.ts, "Verify JWT" aan laten staan) en probeer het daarna opnieuw. Tot dan kun je uitnodigen via Supabase → Authentication → Users → Invite user.',
+    );
+  }
+  if (code === 'not_admin' || status === 403) {
+    throw new Error('Alleen een beheerder kan teamleden uitnodigen.');
+  }
+  if (code === 'not_authenticated' || status === 401) {
+    throw new Error('Je sessie is verlopen. Log opnieuw in en probeer het daarna nog een keer.');
+  }
+  if (serverError) throw new Error(serverError);
+  if (/failed to fetch|failed to send a request|network/i.test(message)) {
+    throw new Error(
+      'Verbinding met de uitnodigfunctie mislukt. Controleer je internetverbinding; blijft het mislukken, dan is "invite-member" waarschijnlijk nog niet gedeployed in dit Supabase-project (Supabase → Edge Functions).',
+    );
+  }
+  throw new Error('De uitnodiging versturen is mislukt. Probeer het opnieuw.');
+}
+
+function InviteMemberSection({ data }: { data: PlannerData }) {
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = name.trim();
+    const cleanRole = role.trim();
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      const message = await inviteTeamMember({
+        email: cleanEmail,
+        name: cleanName || undefined,
+        role: cleanRole || undefined,
+      });
+      let extra = '';
+      if (cleanName) {
+        // Meteen ook in de teamlijst zetten/bijwerken, zodat het nieuwe
+        // teamlid direct aan klussen toegewezen kan worden en het
+        // account via het e-mailadres gekoppeld is.
+        const existing = data.members.find(
+          (member) => member.email?.trim().toLowerCase() === cleanEmail,
+        );
+        const { error: memberError } = existing
+          ? await supabase
+              .from('team_members')
+              .update({ name: cleanName, role: cleanRole || existing.role })
+              .eq('id', existing.id)
+          : await supabase.from('team_members').insert({
+              name: cleanName,
+              role: cleanRole || null,
+              email: cleanEmail,
+              phone: null,
+            });
+        extra = memberError
+          ? ' Let op: de teamlijst bijwerken is niet gelukt; voeg het teamlid hieronder handmatig toe met hetzelfde e-mailadres.'
+          : existing
+            ? ' Het teamlid is ook bijgewerkt in de teamlijst.'
+            : ' Het teamlid is ook toegevoegd aan de teamlijst.';
+      }
+      setOk(message + extra);
+      setEmail('');
+      setName('');
+      setRole('');
+      await data.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'De uitnodiging versturen is mislukt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>Nodig teamlid uit</h2>
+      <p className="muted">
+        Alleen beheerders zien dit formulier. Het aanmelden mag gewoon dicht blijven staan:
+        een nieuw teamlid krijgt per e-mail een uitnodigingslink en kiest daarmee in de
+        planner zelf een wachtwoord. Vul je ook een naam in, dan komt het teamlid meteen in
+        de teamlijst te staan. De link is beperkt geldig; is hij verlopen, stuur dan hier
+        opnieuw een uitnodiging naar hetzelfde adres. Laat het teamlid ook in de spammap
+        kijken; de afzender is Supabase.
+      </p>
+      <form onSubmit={submit} className="form">
+        <div className="grid-2">
+          <label>
+            E-mailadres *
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="naam@voorbeeld.nl"
+            />
+          </label>
+          <label>
+            Naam (optioneel)
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            Rol (optioneel)
+            <input
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              placeholder="Bijv. coördinator, tuin, installaties"
+            />
+          </label>
+        </div>
+        {error && <p className="alert alert-error">{error}</p>}
+        {ok && <p className="alert alert-ok">{ok}</p>}
+        <div className="row">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Bezig…' : 'Stuur uitnodiging'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 // Medebeheerder maken of beheerdersrechten afnemen, altijd met bevestiging.
 // Geeft true terug als er echt iets is gewijzigd.
 async function confirmToggleAdmin(profile: Profile, label?: string): Promise<boolean> {
@@ -3782,6 +3967,8 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [adminBusyId, setAdminBusyId] = useState<string | null>(null);
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
+  const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const adminCount = data.profiles.filter((profile) => profile.is_admin).length;
 
   async function toggleMemberAdmin(member: TeamMember, profile: Profile) {
@@ -3801,6 +3988,36 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
       window.alert(friendlyError(err, 'Beheerdersrechten wijzigen mislukt.'));
     } finally {
       setAdminBusyId(null);
+    }
+  }
+
+  // Alleen bereikbaar via de knop op de kaart, die alleen beheerders
+  // zien; de Edge Function controleert is_admin server-side opnieuw.
+  async function inviteMember(member: TeamMember) {
+    if (!member.email) return;
+    if (
+      !window.confirm(
+        `Uitnodiging sturen naar ${member.name} (${member.email})? Het teamlid krijgt per e-mail een link om in de planner een wachtwoord te kiezen.`,
+      )
+    )
+      return;
+    setInviteBusyId(member.id);
+    setInviteError(null);
+    setAdminMessage(null);
+    try {
+      const message = await inviteTeamMember({
+        email: member.email,
+        name: member.name,
+        role: member.role ?? undefined,
+      });
+      setAdminMessage(message);
+      await data.reload();
+    } catch (err) {
+      setInviteError(
+        err instanceof Error ? err.message : 'De uitnodiging versturen is mislukt.',
+      );
+    } finally {
+      setInviteBusyId(null);
     }
   }
 
@@ -3860,6 +4077,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
 
   return (
     <div>
+      {data.isAdmin && <InviteMemberSection data={data} />}
       {data.isAdmin && <NewAccountsSection data={data} session={session} />}
       {data.isAdmin && <BeheerdersSection data={data} session={session} />}
       {!data.isAdmin && (
@@ -3917,6 +4135,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
       )}
 
       {adminMessage && <p className="alert alert-ok">{adminMessage}</p>}
+      {inviteError && <p className="alert alert-error">{inviteError}</p>}
       {data.members.length === 0 ? (
         <p className="muted">Nog geen teamleden toegevoegd.</p>
       ) : (
@@ -3964,6 +4183,16 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
                     <button type="button" className="btn btn-danger" onClick={() => remove(member)}>
                       Verwijderen
                     </button>
+                    {!memberProfile && member.email && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={inviteBusyId === member.id}
+                        onClick={() => inviteMember(member)}
+                      >
+                        {inviteBusyId === member.id ? 'Bezig…' : 'Stuur uitnodiging'}
+                      </button>
+                    )}
                     {memberProfile && (
                       <button
                         type="button"
@@ -3987,8 +4216,8 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
                   {!memberProfile && (
                     <p className="muted">
                       {member.email
-                        ? 'Nog geen account met dit e-mailadres. Nodig dit teamlid eerst uit via Supabase (Authentication → Users → Invite user); daarna kun je hier medebeheerder maken.'
-                        : 'Vul een e-mailadres in en nodig dit teamlid uit via Supabase; daarna kun je hier medebeheerder maken.'}
+                        ? 'Nog geen account met dit e-mailadres. Klik op "Stuur uitnodiging"; het aanmelden hoeft daarvoor niet open te staan. Daarna kun je hier medebeheerder maken.'
+                        : 'Vul eerst een e-mailadres in; daarna kun je dit teamlid hier uitnodigen en medebeheerder maken.'}
                     </p>
                   )}
                   {memberIsLastAdmin && (
