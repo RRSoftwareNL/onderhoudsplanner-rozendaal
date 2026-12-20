@@ -75,6 +75,7 @@ export interface MeterPoint {
   eenheid: string | null;
   norm: string | null;
   sleutelnummer: string | null;
+  sleutelkleur: string | null;
   notities: string | null;
   actief: boolean;
 }

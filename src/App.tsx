@@ -2060,6 +2060,7 @@ interface PrintMeasurementPoint {
   unit?: string | null;
   norm?: string | null;
   sleutelnummer?: string | null;
+  sleutelkleur?: string | null;
   previous?: MeterReading;
 }
 
@@ -2077,6 +2078,7 @@ function printMeasurementPoints(
           unit: point.eenheid,
           norm: point.norm,
           sleutelnummer: point.sleutelnummer ?? null,
+          sleutelkleur: point.sleutelkleur ?? null,
         }))
       : STANDARD_MEASUREMENT_POINTS;
   return base
@@ -2161,7 +2163,26 @@ function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReadin
               ...group.map((point) => (
                 <tr key={`${kind}-${point.location}`}>
                   <td>{point.location}{point.norm ? <><br /><small>Norm: {point.norm}</small></> : null}</td>
-                  <td className="print-unit">{point.sleutelnummer || '—'}</td>
+                  <td className="print-unit">
+                    {point.sleutelnummer || point.sleutelkleur ? (
+                      <>
+                        {point.sleutelnummer || '—'}
+                        {point.sleutelkleur ? (
+                          <>
+                            {' '}
+                            <span
+                              className="key-dot"
+                              style={{ backgroundColor: keyColorCss(point.sleutelkleur) }}
+                              aria-hidden="true"
+                            />{' '}
+                            {point.sleutelkleur}
+                          </>
+                        ) : null}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>{previousReadingText(point)}</td>
                   <td />
                   <td className="print-unit">
@@ -2185,6 +2206,48 @@ function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReadin
 
 
 // ---------------------------------------------------------------------------
+// Sleutelkleur: vrije tekst met suggesties; bolletje in de echte kleur.
+// ---------------------------------------------------------------------------
+const KEY_COLOR_SUGGESTIONS = [
+  'rood', 'blauw', 'groen', 'geel', 'zwart', 'wit', 'oranje', 'paars', 'grijs', 'bruin',
+];
+
+const KEY_COLOR_CSS: Record<string, string> = {
+  rood: '#d32f2f',
+  blauw: '#1565c0',
+  groen: '#2e7d32',
+  geel: '#f9a825',
+  zwart: '#212121',
+  wit: '#ffffff',
+  oranje: '#ef6c00',
+  paars: '#6a1b9a',
+  grijs: '#757575',
+  bruin: '#5d4037',
+  roze: '#d81b60',
+  turquoise: '#00838f',
+  goud: '#c9a227',
+  zilver: '#bdbdbd',
+};
+
+function keyColorCss(color: string | null | undefined): string {
+  if (!color) return 'transparent';
+  const key = color.trim().toLocaleLowerCase('nl-NL');
+  return KEY_COLOR_CSS[key] ?? key;
+}
+
+function KeyDot({ color }: { color: string | null | undefined }) {
+  if (!color) return null;
+  return (
+    <span
+      className="key-dot"
+      style={{ backgroundColor: keyColorCss(color) }}
+      title={`Sleutelkleur: ${color}`}
+      aria-label={`Sleutelkleur ${color}`}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Meetpunten: vaste opnameplekken, handmatig of geïmporteerd uit Excel/CSV.
 // ---------------------------------------------------------------------------
 interface ImportedPoint {
@@ -2193,6 +2256,7 @@ interface ImportedPoint {
   eenheid: string | null;
   norm: string | null;
   sleutelnummer: string | null;
+  sleutelkleur: string | null;
   notities: string | null;
 }
 
@@ -2224,6 +2288,10 @@ const HEADER_ALIASES: Record<string, string[]> = {
   sleutelnummer: [
     'sleutelnummer', 'sleutel', 'sleutelnr', 'sleutelcode', 'key', 'keynumber',
     'keyno', 'toegangssleutel',
+  ],
+  sleutelkleur: [
+    'sleutelkleur', 'kleur', 'kleurnummer', 'sleutelkleuren', 'keycolor',
+    'keycolour', 'color', 'colour',
   ],
   notities: ['notities', 'notitie', 'opmerking', 'opmerkingen', 'notes', 'note', 'comment', 'bijzonderheden'],
 };
@@ -2258,10 +2326,11 @@ function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPre
   const eenheidCol = column('eenheid');
   const normCol = column('norm');
   const sleutelCol = column('sleutelnummer');
+  const sleutelkleurCol = column('sleutelkleur');
   const notitiesCol = column('notities');
   if (soortCol < 0 || plekCol < 0) {
     errors.push(
-      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Sleutelnummer, Notities (zie Voorbeeld-Excel).',
+      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities (zie Voorbeeld-Excel).',
     );
     return { points: [], skipped: rows.length - 1, errors, duplicates: 0 };
   }
@@ -2288,6 +2357,7 @@ function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPre
       eenheid: eenheidCol >= 0 ? cellText(row[eenheidCol]) || null : null,
       norm: normCol >= 0 ? cellText(row[normCol]) || null : null,
       sleutelnummer: sleutelCol >= 0 ? cellText(row[sleutelCol]) || null : null,
+      sleutelkleur: sleutelkleurCol >= 0 ? cellText(row[sleutelkleurCol]) || null : null,
       notities: notitiesCol >= 0 ? cellText(row[notitiesCol]) || null : null,
     };
     byKey.set(`${soort}|${plek.toLocaleLowerCase('nl-NL')}`, point);
@@ -2308,6 +2378,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
   const [eenheid, setEenheid] = useState('');
   const [norm, setNorm] = useState('');
   const [sleutelnummer, setSleutelnummer] = useState('');
+  const [sleutelkleur, setSleutelkleur] = useState('');
   const [notities, setNotities] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -2321,6 +2392,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
     setEenheid('');
     setNorm('');
     setSleutelnummer('');
+    setSleutelkleur('');
     setNotities('');
   }
 
@@ -2337,6 +2409,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
         eenheid: eenheid.trim() || null,
         norm: norm.trim() || null,
         sleutelnummer: sleutelnummer.trim() || null,
+        sleutelkleur: sleutelkleur.trim() || null,
         notities: notities.trim() || null,
       };
       const { error: err } = editingId
@@ -2430,15 +2503,15 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
     setError(null);
     try {
       const { default: writeXlsxFile } = await import('write-excel-file/browser');
-      const headers = ['Soort', 'Plek', 'Eenheid', 'Norm', 'Sleutelnummer', 'Notities'];
+      const headers = ['Soort', 'Plek', 'Eenheid', 'Norm', 'Sleutelnummer', 'Sleutelkleur', 'Notities'];
       const examples: string[][] = [
-        ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', '12', 'Meterstand opnemen'],
-        ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', '12', ''],
-        ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', '12', ''],
-        ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '', '5 minuten doorspoelen'],
-        ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', '', ''],
-        ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', '7', ''],
-        ['temperatuur', 'Oranjerie — ruimtetemperatuur', '°C', '', '', ''],
+        ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', '12', 'rood', 'Meterstand opnemen'],
+        ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', '12', 'rood', ''],
+        ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', '12', 'rood', ''],
+        ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '', '', '5 minuten doorspoelen'],
+        ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', '', '', ''],
+        ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', '7', 'blauw', ''],
+        ['temperatuur', 'Oranjerie — ruimtetemperatuur', '°C', '', '', '', ''],
       ];
       await writeXlsxFile(
         [
@@ -2447,7 +2520,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
         ],
         {
           sheet: 'Meetpunten',
-          columns: [{ width: 18 }, { width: 48 }, { width: 12 }, { width: 18 }, { width: 16 }, { width: 32 }],
+          columns: [{ width: 18 }, { width: 48 }, { width: 12 }, { width: 18 }, { width: 16 }, { width: 16 }, { width: 32 }],
         },
       ).toFile('voorbeeld-meetpunten-kasteel-rozendaal.xlsx');
     } catch (err) {
@@ -2506,7 +2579,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       {data.isAdmin && (
         <p className="muted">
           Excel-indeling: eerste rij koppen{' '}
-          <strong>Soort, Plek, Eenheid, Norm, Sleutelnummer, Notities</strong>{' '}
+          <strong>Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities</strong>{' '}
           (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
           Omschrijving heten). Soort: gas, elektriciteit, water, legionella of temperatuur.
         </p>
@@ -2535,6 +2608,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                     <th>Eenheid</th>
                     <th>Norm</th>
                     <th>Sleutelnummer</th>
+                    <th>Sleutelkleur</th>
                     <th>Notities</th>
                   </tr>
                 </thead>
@@ -2546,6 +2620,9 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                       <td>{p.eenheid ?? ''}</td>
                       <td>{p.norm ?? ''}</td>
                       <td>{p.sleutelnummer ?? ''}</td>
+                      <td>
+                        <KeyDot color={p.sleutelkleur} /> {p.sleutelkleur ?? ''}
+                      </td>
                       <td>{p.notities ?? ''}</td>
                     </tr>
                   ))}
@@ -2614,6 +2691,23 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
               placeholder="Sleutel toegangsruimte/meterkast, bijv. 12"
             />
           </label>
+          <label>
+            Sleutelkleur
+            <span className="key-color-field">
+              <KeyDot color={sleutelkleur.trim() || null} />
+              <input
+                value={sleutelkleur}
+                onChange={(e) => setSleutelkleur(e.target.value)}
+                placeholder="Bijv. rood"
+                list="sleutelkleur-suggesties"
+              />
+              <datalist id="sleutelkleur-suggesties">
+                {KEY_COLOR_SUGGESTIONS.map((color) => (
+                  <option key={color} value={color} />
+                ))}
+              </datalist>
+            </span>
+          </label>
         </div>
         <label>
           Notities
@@ -2658,11 +2752,14 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                         {[
                           point.eenheid,
                           point.norm ? `norm ${point.norm}` : null,
-                          point.sleutelnummer ? `sleutel ${point.sleutelnummer}` : null,
+                          point.sleutelnummer || point.sleutelkleur
+                            ? `sleutel ${point.sleutelnummer ?? '—'}${point.sleutelkleur ? ` (${point.sleutelkleur})` : ''}`
+                            : null,
                           point.notities,
                         ]
                           .filter(Boolean)
-                          .join(' · ')}
+                          .join(' · ')}{' '}
+                        <KeyDot color={point.sleutelkleur} />
                       </span>
                     </div>
                     {data.isAdmin && (
@@ -2677,6 +2774,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                           setEenheid(point.eenheid ?? '');
                           setNorm(point.norm ?? '');
                           setSleutelnummer(point.sleutelnummer ?? '');
+                          setSleutelkleur(point.sleutelkleur ?? '');
                           setNotities(point.notities ?? '');
                         }}
                       >
@@ -3188,6 +3286,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         'Soort',
         'Plek/meter/tappunt',
         'Sleutelnummer',
+        'Sleutelkleur',
         'Stand/waarde',
         'Eenheid',
         'Verbruik sinds vorige stand',
@@ -3215,6 +3314,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
           METER_LABELS[r.kind],
           r.location ?? null,
           point?.sleutelnummer ?? null,
+          point?.sleutelkleur ?? null,
           r.value !== null ? { value: r.value, type: Number, format: '#,##0.###' } : null,
           METER_UNITS[r.kind] || null,
           consumption !== null
@@ -3247,6 +3347,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
             { width: 12 },
             { width: 24 },
             { width: 26 },
+            { width: 16 },
             { width: 16 },
             { width: 15 },
             { width: 10 },

@@ -460,6 +460,28 @@ code {
   border-bottom: none;
 }
 
+/* Sleutelkleur: gekleurd bolletje naast sleutelnummer */
+.key-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #555;
+  vertical-align: -1px;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.key-color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key-color-field input {
+  flex: 1;
+}
+
 .week-text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -655,8 +677,8 @@ code {
     -webkit-print-color-adjust: exact;
   }
 
-  .print-table th:nth-child(1) { width: 31%; }
-  .print-table th:nth-child(2) { width: 9%; }
+  .print-table th:nth-child(1) { width: 28%; }
+  .print-table th:nth-child(2) { width: 12%; }
   .print-table th:nth-child(3) { width: 17%; }
   .print-table th:nth-child(4) { width: 14%; }
   .print-table th:nth-child(5) { width: 8%; }
