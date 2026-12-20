@@ -18,6 +18,7 @@ import {
   parseNumberInput,
   todayISO,
   type MeterKind,
+  type MeterPoint,
   type MeterReading,
   type Priority,
   type Recurrence,
@@ -226,6 +227,8 @@ interface PlannerData {
   tasks: Task[];
   assignees: TaskAssignee[];
   readings: MeterReading[];
+  meterPoints: MeterPoint[];
+  meterPointsMissing: boolean;
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -236,12 +239,14 @@ function usePlannerData(session: Session | null): PlannerData {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [assignees, setAssignees] = useState<TaskAssignee[]>([]);
   const [readings, setReadings] = useState<MeterReading[]>([]);
+  const [meterPoints, setMeterPoints] = useState<MeterPoint[]>([]);
+  const [meterPointsMissing, setMeterPointsMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     if (!supabase) return;
-    const [m, t, a, r] = await Promise.all([
+    const [m, t, a, r, mp] = await Promise.all([
       supabase.from('team_members').select('*').order('name'),
       supabase.from('tasks').select('*').order('due_date', { ascending: true, nullsFirst: false }),
       supabase.from('task_assignees').select('*'),
@@ -250,6 +255,7 @@ function usePlannerData(session: Session | null): PlannerData {
         .select('*')
         .order('reading_date', { ascending: false })
         .order('created_at', { ascending: false }),
+      supabase.from('meter_points').select('*').order('soort').order('plek'),
     ]);
     const firstError = m.error ?? t.error ?? a.error ?? r.error;
     if (firstError) {
@@ -262,6 +268,10 @@ function usePlannerData(session: Session | null): PlannerData {
       setTasks((t.data ?? []) as Task[]);
       setAssignees((a.data ?? []) as TaskAssignee[]);
       setReadings((r.data ?? []) as MeterReading[]);
+      // Ontbreekt de meetpunten-tabel nog (meetpunten.sql niet gedraaid),
+      // dan blijft de rest van de planner gewoon werken met de standaardlijst.
+      setMeterPointsMissing(Boolean(mp.error));
+      setMeterPoints(mp.error ? [] : ((mp.data ?? []) as MeterPoint[]));
     }
     setLoading(false);
   }, []);
@@ -278,6 +288,9 @@ function usePlannerData(session: Session | null): PlannerData {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members' }, () =>
         void reload(),
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meter_points' }, () =>
+        void reload(),
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_assignees' }, () =>
         void reload(),
       )
@@ -287,7 +300,7 @@ function usePlannerData(session: Session | null): PlannerData {
     };
   }, [session, reload]);
 
-  return { members, tasks, assignees, readings, loading, error, reload };
+  return { members, tasks, assignees, readings, meterPoints, meterPointsMissing, loading, error, reload };
 }
 
 function memberNames(taskId: string, data: PlannerData): string[] {
@@ -930,24 +943,42 @@ const STANDARD_MEASUREMENT_POINTS: { kind: MeterKind; location: string }[] = [
 interface PrintMeasurementPoint {
   kind: MeterKind;
   location: string;
+  unit?: string | null;
+  norm?: string | null;
   previous?: MeterReading;
 }
 
-function printMeasurementPoints(readings: MeterReading[]): PrintMeasurementPoint[] {
-  if (readings.length === 0) return STANDARD_MEASUREMENT_POINTS;
-  const points = new Map<string, PrintMeasurementPoint>();
-  // readings staan nieuwste eerst; de eerste per soort+plek is dus de vorige stand.
-  for (const reading of readings) {
-    const location = reading.location?.trim() || 'Plek niet opgegeven';
-    const key = `${reading.kind}|${location.toLocaleLowerCase('nl-NL')}`;
-    if (!points.has(key)) points.set(key, { kind: reading.kind, location, previous: reading });
-  }
+function printMeasurementPoints(
+  readings: MeterReading[],
+  meterPoints: MeterPoint[],
+): PrintMeasurementPoint[] {
   const order = Object.keys(METER_LABELS) as MeterKind[];
-  return [...points.values()].sort(
-    (a, b) =>
-      order.indexOf(a.kind) - order.indexOf(b.kind) ||
-      a.location.localeCompare(b.location, 'nl-NL'),
-  );
+  const active = meterPoints.filter((point) => point.actief);
+  const base: PrintMeasurementPoint[] =
+    active.length > 0
+      ? active.map((point) => ({
+          kind: point.soort,
+          location: point.plek,
+          unit: point.eenheid,
+          norm: point.norm,
+        }))
+      : STANDARD_MEASUREMENT_POINTS;
+  return base
+    .map((point) => ({
+      ...point,
+      // readings staan nieuwste eerst; eerste match is de vorige stand.
+      previous: readings.find(
+        (r) =>
+          r.kind === point.kind &&
+          (r.location ?? '').trim().toLocaleLowerCase('nl-NL') ===
+            point.location.trim().toLocaleLowerCase('nl-NL'),
+      ),
+    }))
+    .sort(
+      (a, b) =>
+        order.indexOf(a.kind) - order.indexOf(b.kind) ||
+        a.location.localeCompare(b.location, 'nl-NL'),
+    );
 }
 
 function previousReadingText(point: PrintMeasurementPoint): string {
@@ -965,8 +996,8 @@ function previousReadingText(point: PrintMeasurementPoint): string {
   return `${formatNumberNL(r.value)} ${METER_UNITS[point.kind]} (${date})`;
 }
 
-function PrintMeasurementList({ readings }: { readings: MeterReading[] }) {
-  const points = printMeasurementPoints(readings);
+function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReading[]; meterPoints: MeterPoint[] }) {
+  const points = printMeasurementPoints(readings, meterPoints);
   const kinds = Object.keys(METER_LABELS) as MeterKind[];
   const readingDay = nextReadingDay();
   return (
@@ -1012,11 +1043,11 @@ function PrintMeasurementList({ readings }: { readings: MeterReading[] }) {
               </tr>,
               ...group.map((point) => (
                 <tr key={`${kind}-${point.location}`}>
-                  <td>{point.location}</td>
+                  <td>{point.location}{point.norm ? <><br /><small>Norm: {point.norm}</small></> : null}</td>
                   <td>{previousReadingText(point)}</td>
                   <td />
                   <td className="print-unit">
-                    {kind === 'legionella' ? '°C' : METER_UNITS[kind]}
+                    {point.unit || (kind === 'legionella' ? '°C' : METER_UNITS[kind])}
                   </td>
                   <td>{kind === 'legionella' ? '☐  ____' : '—'}</td>
                   <td />
@@ -1034,6 +1065,519 @@ function PrintMeasurementList({ readings }: { readings: MeterReading[] }) {
   );
 }
 
+
+// ---------------------------------------------------------------------------
+// Meetpunten: vaste opnameplekken, handmatig of geïmporteerd uit Excel/CSV.
+// ---------------------------------------------------------------------------
+interface ImportedPoint {
+  soort: MeterKind;
+  plek: string;
+  eenheid: string | null;
+  norm: string | null;
+  notities: string | null;
+}
+
+interface ImportPreview {
+  fileName: string;
+  points: ImportedPoint[];
+  skipped: number;
+  errors: string[];
+  duplicates: number;
+}
+
+function normalizeHeader(raw: unknown): string {
+  return String(raw ?? '')
+    .toLocaleLowerCase('nl-NL')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+const HEADER_ALIASES: Record<string, string[]> = {
+  soort: ['soort', 'categorie', 'type', 'category', 'kind', 'metersoort', 'meetsoort'],
+  plek: [
+    'plek', 'locatie', 'ruimte', 'meetpunt', 'omschrijving', 'location', 'place',
+    'description', 'naam', 'name', 'tappunt', 'meter', 'meetplek', 'controleplek',
+    'opnamepunt', 'punt',
+  ],
+  eenheid: ['eenheid', 'unit', 'units'],
+  norm: ['norm', 'richtwaarde', 'grenswaarde', 'streefwaarde', 'standard'],
+  notities: ['notities', 'notitie', 'opmerking', 'opmerkingen', 'notes', 'note', 'comment', 'bijzonderheden'],
+};
+
+function normalizeKind(raw: unknown): MeterKind | null {
+  const v = normalizeHeader(raw);
+  if (!v) return null;
+  if (v.includes('legionella') || v.includes('doorspoel')) return 'legionella';
+  if (v.includes('temperatuur') || v === 'temp' || v.includes('warmwater')) return 'temperatuur';
+  if (v.includes('elektr') || v.includes('elektra') || v.includes('stroom') || v.includes('kwh'))
+    return 'elektriciteit';
+  if (v.includes('water')) return 'water';
+  if (v.includes('gas')) return 'gas';
+  return null;
+}
+
+function cellText(raw: unknown): string {
+  if (raw === null || raw === undefined) return '';
+  if (raw instanceof Date) return raw.toLocaleDateString('nl-NL');
+  return String(raw).trim();
+}
+
+/** Eenvoudige CSV-parser: ; of , als scheiding, aanhalingstekens ondersteund. */
+function parseCsv(text: string): string[][] {
+  const firstLine = text.split(/\r?\n/)[0] ?? '';
+  const delimiter = firstLine.includes(';') ? ';' : ',';
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  const src = text.replace(/^﻿/, '');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else quoted = false;
+      } else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === delimiter) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      row.push(cell);
+      cell = '';
+      if (row.some((c) => c.trim() !== '')) rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPreview, 'fileName'> {
+  const errors: string[] = [];
+  let skipped = 0;
+  if (rows.length === 0) return { points: [], skipped: 0, errors: ['Het bestand is leeg.'], duplicates: 0 };
+  const header = rows[0].map(normalizeHeader);
+  const column = (field: string) =>
+    header.findIndex((h) => HEADER_ALIASES[field].includes(h));
+  const soortCol = column('soort');
+  const plekCol = column('plek');
+  const eenheidCol = column('eenheid');
+  const normCol = column('norm');
+  const notitiesCol = column('notities');
+  if (soortCol < 0 || plekCol < 0) {
+    errors.push(
+      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Notities (zie Voorbeeld-Excel).',
+    );
+    return { points: [], skipped: rows.length - 1, errors, duplicates: 0 };
+  }
+  const byKey = new Map<string, ImportedPoint>();
+  rows.slice(1).forEach((row, index) => {
+    const rowNumber = index + 2;
+    if (row.every((c) => cellText(c) === '')) return;
+    const soort = normalizeKind(row[soortCol]);
+    const plek = cellText(row[plekCol]);
+    if (!soort) {
+      skipped++;
+      if (errors.length < 8)
+        errors.push(`Rij ${rowNumber}: soort "${cellText(row[soortCol])}" niet herkend (gebruik gas, elektriciteit, water, legionella of temperatuur).`);
+      return;
+    }
+    if (!plek) {
+      skipped++;
+      if (errors.length < 8) errors.push(`Rij ${rowNumber}: plek is leeg.`);
+      return;
+    }
+    const point: ImportedPoint = {
+      soort,
+      plek,
+      eenheid: eenheidCol >= 0 ? cellText(row[eenheidCol]) || null : null,
+      norm: normCol >= 0 ? cellText(row[normCol]) || null : null,
+      notities: notitiesCol >= 0 ? cellText(row[notitiesCol]) || null : null,
+    };
+    byKey.set(`${soort}|${plek.toLocaleLowerCase('nl-NL')}`, point);
+  });
+  const points = [...byKey.values()];
+  const existingKeys = new Set(
+    existing.map((p) => `${p.soort}|${p.plek.toLocaleLowerCase('nl-NL')}`),
+  );
+  const duplicates = points.filter((p) =>
+    existingKeys.has(`${p.soort}|${p.plek.toLocaleLowerCase('nl-NL')}`),
+  ).length;
+  return { points, skipped, errors, duplicates };
+}
+
+function MeetpuntenSection({ data }: { data: PlannerData }) {
+  const [soort, setSoort] = useState<MeterKind>('legionella');
+  const [plek, setPlek] = useState('');
+  const [eenheid, setEenheid] = useState('');
+  const [norm, setNorm] = useState('');
+  const [notities, setNotities] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  function resetForm() {
+    setEditingId(null);
+    setPlek('');
+    setEenheid('');
+    setNorm('');
+    setNotities('');
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      const payload = {
+        soort,
+        plek: plek.trim(),
+        eenheid: eenheid.trim() || null,
+        norm: norm.trim() || null,
+        notities: notities.trim() || null,
+      };
+      const { error: err } = editingId
+        ? await supabase.from('meter_points').update(payload).eq('id', editingId)
+        : await supabase.from('meter_points').insert(payload);
+      if (err) throw err;
+      setOk(editingId ? 'Meetpunt bijgewerkt.' : 'Meetpunt toegevoegd.');
+      resetForm();
+      await data.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Opslaan mislukt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleActive(point: MeterPoint) {
+    if (!supabase) return;
+    const { error: err } = await supabase
+      .from('meter_points')
+      .update({ actief: !point.actief })
+      .eq('id', point.id);
+    if (err) window.alert(err.message);
+    await data.reload();
+  }
+
+  async function removePoint(point: MeterPoint) {
+    if (!supabase) return;
+    if (!window.confirm(`Meetpunt "${point.plek}" verwijderen? Eerdere opnames blijven staan.`))
+      return;
+    const { error: err } = await supabase.from('meter_points').delete().eq('id', point.id);
+    if (err) window.alert(err.message);
+    await data.reload();
+  }
+
+  async function onFileChosen(file: File) {
+    setError(null);
+    setOk(null);
+    setPreview(null);
+    setBusy(true);
+    try {
+      let rows: unknown[][];
+      if (/\.csv$/i.test(file.name)) {
+        rows = parseCsv(await file.text());
+      } else {
+        const { readSheet } = await import('read-excel-file/browser');
+        rows = (await readSheet(file)) as unknown[][];
+      }
+      setPreview({ fileName: file.name, ...rowsToImport(rows, data.meterPoints) });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Bestand lezen mislukt: ${err.message}. Gebruik een .xlsx- of .csv-bestand.`
+          : 'Bestand lezen mislukt.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!supabase || !preview || preview.points.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (let i = 0; i < preview.points.length; i += 200) {
+        const chunk = preview.points.slice(i, i + 200).map((p) => ({ ...p, actief: true }));
+        const { error: err } = await supabase
+          .from('meter_points')
+          .upsert(chunk, { onConflict: 'soort,plek' });
+        if (err) throw err;
+      }
+      setOk(
+        `Import klaar: ${preview.points.length} meetpunten verwerkt` +
+          (preview.duplicates > 0
+            ? `, waarvan ${preview.duplicates} bestaande punten bijgewerkt (geen dubbele rijen)`
+            : '') +
+          (preview.skipped > 0 ? `, ${preview.skipped} rijen overgeslagen` : '') +
+          '.',
+      );
+      setPreview(null);
+      await data.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Importeren mislukt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadExample() {
+    setError(null);
+    try {
+      const { default: writeXlsxFile } = await import('write-excel-file/browser');
+      const headers = ['Soort', 'Plek', 'Eenheid', 'Norm', 'Notities'];
+      const examples: string[][] = [
+        ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', 'Meterstand opnemen'],
+        ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', ''],
+        ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', ''],
+        ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '5 minuten doorspoelen'],
+        ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', ''],
+        ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', ''],
+        ['temperatuur', 'Oranjerie — ruimtetemperatuur', '°C', '', ''],
+      ];
+      await writeXlsxFile(
+        [
+          headers.map((h) => ({ value: h, fontWeight: 'bold' as const, backgroundColor: '#eef3ea' })),
+          ...examples,
+        ],
+        {
+          sheet: 'Meetpunten',
+          columns: [{ width: 18 }, { width: 48 }, { width: 12 }, { width: 18 }, { width: 32 }],
+        },
+      ).toFile('voorbeeld-meetpunten-kasteel-rozendaal.xlsx');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Voorbeeld downloaden mislukt.');
+    }
+  }
+
+  const kinds = Object.keys(METER_LABELS) as MeterKind[];
+  return (
+    <section className="card">
+      <h2>Meetpunten</h2>
+      <p className="muted">
+        De vaste opnameplekken van het kasteel: meters, legionella-controleplekken en
+        temperatuurplekken. Deze lijst bepaalt de printbare opnamelijst en de keuzelijst bij
+        het invoeren van een opname. Staan er nog geen meetpunten in de database, dan gebruikt
+        de planner de standaardlijst van 22 punten.
+      </p>
+      {data.meterPointsMissing && (
+        <p className="alert alert-warn">
+          De meetpunten-tabel bestaat nog niet in Supabase. Draai eenmalig{' '}
+          <code>supabase/meetpunten.sql</code> in de SQL Editor; daarna kun je hier meetpunten
+          invoeren en importeren.
+        </p>
+      )}
+      <div className="toolbar">
+        <label className="btn btn-primary file-btn">
+          Importeer meetpunten uit Excel
+          <input
+            type="file"
+            accept=".xlsx,.csv"
+            hidden
+            disabled={busy || data.meterPointsMissing}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void onFileChosen(file);
+            }}
+          />
+        </label>
+        <button type="button" className="btn" onClick={downloadExample}>
+          Voorbeeld-Excel
+        </button>
+        <span className="muted">
+          {data.meterPoints.length} meetpunten in de database (
+          {data.meterPoints.filter((p) => p.actief).length} actief)
+        </span>
+      </div>
+      <p className="muted">
+        Excel-indeling: eerste rij koppen <strong>Soort, Plek, Eenheid, Norm, Notities</strong>{' '}
+        (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
+        Omschrijving heten). Soort: gas, elektriciteit, water, legionella of temperatuur.
+      </p>
+      {preview && (
+        <div className="import-preview">
+          <h3>Voorbeeld uit {preview.fileName}</h3>
+          <p>
+            <strong>{preview.points.length}</strong> meetpunten herkend
+            {preview.duplicates > 0 &&
+              `, waarvan ${preview.duplicates} al bestaan (worden bijgewerkt, geen dubbele rijen)`}
+            {preview.skipped > 0 && `, ${preview.skipped} rijen overgeslagen`}.
+          </p>
+          {preview.errors.map((msg) => (
+            <p key={msg} className="alert alert-warn">
+              {msg}
+            </p>
+          ))}
+          {preview.points.length > 0 && (
+            <div className="table-wrap">
+              <table className="preview-table">
+                <thead>
+                  <tr>
+                    <th>Soort</th>
+                    <th>Plek</th>
+                    <th>Eenheid</th>
+                    <th>Norm</th>
+                    <th>Notities</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.points.slice(0, 10).map((p) => (
+                    <tr key={`${p.soort}|${p.plek}`}>
+                      <td>{METER_LABELS[p.soort]}</td>
+                      <td>{p.plek}</td>
+                      <td>{p.eenheid ?? ''}</td>
+                      <td>{p.norm ?? ''}</td>
+                      <td>{p.notities ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {preview.points.length > 10 && (
+                <p className="muted">… en nog {preview.points.length - 10} meetpunten.</p>
+              )}
+            </div>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || preview.points.length === 0}
+              onClick={confirmImport}
+            >
+              {busy ? 'Bezig…' : `Importeer ${preview.points.length} meetpunten`}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setPreview(null)}>
+              Annuleren
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="alert alert-error">{error}</p>}
+      {ok && <p className="alert alert-ok">{ok}</p>}
+
+      <h3>{editingId ? 'Meetpunt bewerken' : 'Meetpunt handmatig toevoegen'}</h3>
+      <form onSubmit={submit} className="form">
+        <div className="grid-2">
+          <label>
+            Soort
+            <select value={soort} onChange={(e) => setSoort(e.target.value as MeterKind)}>
+              {kinds.map((k) => (
+                <option key={k} value={k}>
+                  {METER_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Plek
+            <input
+              required
+              value={plek}
+              onChange={(e) => setPlek(e.target.value)}
+              placeholder="Bijv. Hoofdgebouw — keuken warmwaterkraan"
+            />
+          </label>
+          <label>
+            Eenheid
+            <input value={eenheid} onChange={(e) => setEenheid(e.target.value)} placeholder="m³, kWh, °C" />
+          </label>
+          <label>
+            Norm
+            <input value={norm} onChange={(e) => setNorm(e.target.value)} placeholder="Bijv. warm ≥ 55 °C" />
+          </label>
+        </div>
+        <label>
+          Notities
+          <input value={notities} onChange={(e) => setNotities(e.target.value)} />
+        </label>
+        <div className="row">
+          <button type="submit" className="btn btn-primary" disabled={busy || data.meterPointsMissing}>
+            {busy ? 'Bezig…' : editingId ? 'Wijzigingen opslaan' : 'Meetpunt toevoegen'}
+          </button>
+          {editingId && (
+            <button type="button" className="btn" onClick={resetForm}>
+              Annuleren
+            </button>
+          )}
+        </div>
+      </form>
+
+      {data.meterPoints.length === 0 ? (
+        <p className="muted">
+          Nog geen meetpunten in de database. Importeer je Excel-lijst of voeg punten handmatig
+          toe; tot die tijd werkt de standaardlijst van 22 punten.
+        </p>
+      ) : (
+        kinds.map((k) => {
+          const group = data.meterPoints.filter((p) => p.soort === k);
+          if (group.length === 0) return null;
+          return (
+            <div key={k}>
+              <h3>
+                {METER_LABELS[k]} ({group.length})
+              </h3>
+              <ul className="history">
+                {group.map((point) => (
+                  <li key={point.id} className={point.actief ? undefined : 'inactive'}>
+                    <div>
+                      <strong>{point.plek}</strong>
+                      {!point.actief && ' (inactief)'}
+                      <br />
+                      <span className="muted">
+                        {[point.eenheid, point.norm ? `norm ${point.norm}` : null, point.notities]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => {
+                          setEditingId(point.id);
+                          setSoort(point.soort);
+                          setPlek(point.plek);
+                          setEenheid(point.eenheid ?? '');
+                          setNorm(point.norm ?? '');
+                          setNotities(point.notities ?? '');
+                        }}
+                      >
+                        Bewerken
+                      </button>
+                      <button type="button" className="btn btn-small" onClick={() => toggleActive(point)}>
+                        {point.actief ? 'Deactiveren' : 'Activeren'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-small"
+                        onClick={() => removePoint(point)}
+                      >
+                        Verwijderen
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })
+      )}
+    </section>
+  );
+}
 
 function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
   const [kind, setKind] = useState<MeterKind>('gas');
@@ -1215,6 +1759,8 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         <LatestReadings data={data} />
       </section>
 
+      <MeetpuntenSection data={data} />
+
       <section className="card">
         <h2>Opname invoeren</h2>
         <form onSubmit={submit} className="form">
@@ -1246,8 +1792,21 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
             <input
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="Bijv. Technische ruimte, keuken, boiler"
+              placeholder="Kies een meetpunt of typ zelf een plek"
+              list="meetpunten-lijst"
             />
+            <datalist id="meetpunten-lijst">
+              {(data.meterPoints.some((point) => point.actief)
+                ? data.meterPoints
+                    .filter((point) => point.actief && point.soort === kind)
+                    .map((point) => point.plek)
+                : STANDARD_MEASUREMENT_POINTS.filter((point) => point.kind === kind).map(
+                    (point) => point.location,
+                  )
+              ).map((plek) => (
+                <option key={plek} value={plek} />
+              ))}
+            </datalist>
           </label>
           {kind === 'legionella' ? (
             <div className="grid-2">
@@ -1386,7 +1945,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         )}
       </section>
     </div>
-    <PrintMeasurementList readings={data.readings} />
+    <PrintMeasurementList readings={data.readings} meterPoints={data.meterPoints} />
     </>
   );
 }

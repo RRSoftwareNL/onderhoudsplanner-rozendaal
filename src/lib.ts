@@ -42,6 +42,16 @@ export interface TaskAssignee {
   team_member_id: string;
 }
 
+export interface MeterPoint {
+  id: string;
+  soort: MeterKind;
+  plek: string;
+  eenheid: string | null;
+  norm: string | null;
+  notities: string | null;
+  actief: boolean;
+}
+
 export interface MeterReading {
   id: string;
   kind: MeterKind;

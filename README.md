@@ -36,6 +36,24 @@ Gebouwd volgens het vierlagenmodel:
   en soort, met verbruik sinds de vorige stand op dezelfde plek.
   Met **Print opnamelijst** print je een A4-lijst om met pen langs de
   meters en tappunten te lopen, met de vorige stand erbij als die bekend is.
+- **Meetpunten**: de vaste opnameplekken (meters, legionella-
+  controleplekken, temperatuurplekken) beheer je in het tabblad
+  Meterstanden, handmatig of via **Importeer meetpunten uit Excel**
+  (.xlsx of .csv). Excel-indeling: eerste rij koppen
+  `Soort, Plek, Eenheid, Norm, Notities` (alleen Soort en Plek zijn
+  verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
+  Omschrijving heten). Soort: gas, elektriciteit, water, legionella of
+  temperatuur. De app toont eerst een voorbeeld met herkende en
+  overgeslagen rijen; pas na bevestiging wordt er geïmporteerd.
+  Bestaande punten (zelfde soort + plek) worden bijgewerkt, nooit
+  dubbel toegevoegd. Met **Voorbeeld-Excel** download je een leeg
+  voorbeeld met de juiste kolommen. De printbare opnamelijst en de
+  keuzelijst bij het invoeren gebruiken de meetpunten uit de database;
+  staan er nog geen in, dan geldt de standaardlijst van 22 punten.
+  Bestaande Supabase-projecten draaien eenmalig
+  [`supabase/meetpunten.sql`](supabase/meetpunten.sql) in de SQL Editor
+  om de meetpunten-tabel aan te maken (nieuwe installs krijgen hem al
+  via `schema.sql`).
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
   telefoonnummer (klikbare mail-/bellinks).
 - **Weekoverzicht**: kant-en-klare tekst om te kopiëren en door te sturen,
@@ -59,7 +77,7 @@ nooit via chat of e-mail.
 2. Open in het dashboard de **SQL Editor** → **New query**, plak de hele
    inhoud van [`supabase/schema.sql`](supabase/schema.sql) en klik op
    **Run**. Daarmee staan de tabellen (`profiles`, `team_members`,
-   `tasks`, `task_assignees`, `meter_readings`), de beveiliging
+   `tasks`, `task_assignees`, `meter_readings`, `meter_points`), de beveiliging
    (Row Level Security: alleen ingelogde teamleden) en realtime klaar.
    Het script is veilig om nog een keer te draaien.
    Wil je niet met een lege planning beginnen, draai daarna ook

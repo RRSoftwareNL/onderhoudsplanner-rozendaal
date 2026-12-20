@@ -111,6 +111,29 @@ create table if not exists public.meter_readings (
   updated_at timestamptz not null default now()
 );
 
+
+-- ----------------------------------------------------------------------------
+-- Meetpunten: de vaste opnameplekken (meters, tappunten, meetplekken).
+-- De app gebruikt deze lijst voor de printbare opnamelijst en als
+-- keuzelijst bij het invoeren; importeren uit Excel/CSV kan in de app.
+-- Bestaande projecten: draai supabase/meetpunten.sql eenmalig apart.
+-- ----------------------------------------------------------------------------
+create table if not exists public.meter_points (
+  id uuid primary key default gen_random_uuid(),
+  soort text not null
+    check (soort in ('gas', 'elektriciteit', 'water', 'legionella', 'temperatuur')),
+  plek text not null,
+  eenheid text,
+  norm text,
+  notities text,
+  actief boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (soort, plek)
+);
+
+create index if not exists meter_points_soort_plek_idx
+  on public.meter_points (soort, plek);
 create index if not exists tasks_due_date_idx on public.tasks (due_date);
 create index if not exists tasks_status_idx on public.tasks (status);
 create index if not exists task_assignees_member_idx
@@ -139,6 +162,11 @@ create trigger team_members_updated_at
 drop trigger if exists tasks_updated_at on public.tasks;
 create trigger tasks_updated_at
   before update on public.tasks
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists meter_points_updated_at on public.meter_points;
+create trigger meter_points_updated_at
+  before update on public.meter_points
   for each row execute function public.set_updated_at();
 
 drop trigger if exists meter_readings_updated_at on public.meter_readings;
@@ -182,6 +210,7 @@ alter table public.team_members enable row level security;
 alter table public.tasks enable row level security;
 alter table public.task_assignees enable row level security;
 alter table public.meter_readings enable row level security;
+alter table public.meter_points enable row level security;
 
 drop policy if exists "profiles: ingelogd lezen" on public.profiles;
 create policy "profiles: ingelogd lezen"
@@ -224,6 +253,13 @@ create policy "meter_readings: ingelogd alles"
   using (true)
   with check (true);
 
+drop policy if exists "meter_points: ingelogd alles" on public.meter_points;
+create policy "meter_points: ingelogd alles"
+  on public.meter_points for all
+  to authenticated
+  using (true)
+  with check (true);
+
 -- ----------------------------------------------------------------------------
 -- Realtime: wijzigingen in werkzaamheden en meterstanden meteen zichtbaar
 -- bij iedereen die de app open heeft, zonder verversen.
@@ -244,6 +280,14 @@ begin
       and schemaname = 'public' and tablename = 'meter_readings'
   ) then
     alter publication supabase_realtime add table public.meter_readings;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'meter_points'
+  ) then
+    alter publication supabase_realtime add table public.meter_points;
   end if;
 
   if not exists (
