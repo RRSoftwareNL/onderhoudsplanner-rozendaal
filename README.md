@@ -21,8 +21,12 @@ Gebouwd volgens het vierlagenmodel:
   toevoegen, wijzigen, verwijderen of importeren. Iedereen met een
   account kan alles bekijken en werkzaamheden en meterstanden bewerken.
   Een beheerder herken je aan de badge **Beheerder**; in het tabblad
-  Team, sectie **Beheerders**, kan een beheerder andere accounts
-  beheerder maken of hun beheerdersrechten afnemen (met bevestiging).
+  Team kan een beheerder een teamlid **medebeheerder** maken of de
+  beheerdersrechten weer afnemen (met bevestiging), zowel op de kaart
+  van het teamlid zelf als in de sectie **Beheerders** met alle
+  accounts. Dat kan alleen als het teamlid een account heeft met
+  hetzelfde e-mailadres; nodig hem of haar anders eerst uit via
+  Supabase.
   De laatste beheerder kan zichzelf niet degraderen. Bestaande
   projecten draaien eenmalig [`supabase/admin.sql`](supabase/admin.sql)
   in de SQL Editor en maken daarna de eerste beheerder aan met

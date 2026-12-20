@@ -2416,6 +2416,24 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
 // ---------------------------------------------------------------------------
 // Team
 // ---------------------------------------------------------------------------
+// Medebeheerder maken of beheerdersrechten afnemen, altijd met bevestiging.
+// Geeft true terug als er echt iets is gewijzigd.
+async function confirmToggleAdmin(profile: Profile, label?: string): Promise<boolean> {
+  if (!supabase) return false;
+  const makeAdmin = !profile.is_admin;
+  const who = label ?? profile.email;
+  const question = makeAdmin
+    ? `${who} medebeheerder maken? Een beheerder kan teamleden en meetpunten toevoegen, wijzigen en verwijderen, en andere beheerders aanwijzen.`
+    : `Beheerdersrechten van ${who} afnemen? Daarna kan dit account teamleden en meetpunten alleen nog bekijken.`;
+  if (!window.confirm(question)) return false;
+  const { error: err } = await supabase
+    .from('profiles')
+    .update({ is_admin: makeAdmin })
+    .eq('id', profile.id);
+  if (err) throw err;
+  return true;
+}
+
 function BeheerdersSection({ data, session }: { data: PlannerData; session: Session }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2423,27 +2441,19 @@ function BeheerdersSection({ data, session }: { data: PlannerData; session: Sess
   const adminCount = data.profiles.filter((profile) => profile.is_admin).length;
 
   async function toggleAdmin(profile: Profile) {
-    if (!supabase) return;
-    const makeAdmin = !profile.is_admin;
-    const question = makeAdmin
-      ? `${profile.email} beheerder maken? Een beheerder kan teamleden en meetpunten toevoegen, wijzigen en verwijderen, en andere beheerders aanwijzen.`
-      : `Beheerdersrechten van ${profile.email} afnemen? Daarna kan dit account teamleden en meetpunten alleen nog bekijken.`;
-    if (!window.confirm(question)) return;
     setBusyId(profile.id);
     setError(null);
     setOk(null);
     try {
-      const { error: err } = await supabase
-        .from('profiles')
-        .update({ is_admin: makeAdmin })
-        .eq('id', profile.id);
-      if (err) throw err;
-      setOk(
-        makeAdmin
-          ? `${profile.email} is nu beheerder.`
-          : `${profile.email} is geen beheerder meer.`,
-      );
-      await data.reload();
+      const changed = await confirmToggleAdmin(profile);
+      if (changed) {
+        setOk(
+          profile.is_admin
+            ? `${profile.email} is geen beheerder meer.`
+            : `${profile.email} is nu medebeheerder.`,
+        );
+        await data.reload();
+      }
     } catch (err) {
       setError(friendlyError(err, 'Beheerdersrechten wijzigen mislukt.'));
     } finally {
@@ -2497,7 +2507,7 @@ function BeheerdersSection({ data, session }: { data: PlannerData; session: Sess
                       ? 'Bezig…'
                       : profile.is_admin
                         ? 'Beheerdersrechten afnemen'
-                        : 'Maak beheerder'}
+                        : 'Maak medebeheerder'}
                   </button>
                 </div>
               </li>
@@ -2517,6 +2527,29 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adminBusyId, setAdminBusyId] = useState<string | null>(null);
+  const [adminMessage, setAdminMessage] = useState<string | null>(null);
+  const adminCount = data.profiles.filter((profile) => profile.is_admin).length;
+
+  async function toggleMemberAdmin(member: TeamMember, profile: Profile) {
+    setAdminBusyId(member.id);
+    setAdminMessage(null);
+    try {
+      const changed = await confirmToggleAdmin(profile, member.name);
+      if (changed) {
+        setAdminMessage(
+          profile.is_admin
+            ? `${member.name} is geen beheerder meer.`
+            : `${member.name} is nu medebeheerder.`,
+        );
+        await data.reload();
+      }
+    } catch (err) {
+      window.alert(friendlyError(err, 'Beheerdersrechten wijzigen mislukt.'));
+    } finally {
+      setAdminBusyId(null);
+    }
+  }
 
   function startEdit(member: TeamMember) {
     setEditingId(member.id);
@@ -2629,6 +2662,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
       </section>
       )}
 
+      {adminMessage && <p className="alert alert-ok">{adminMessage}</p>}
       {data.members.length === 0 ? (
         <p className="muted">Nog geen teamleden toegevoegd.</p>
       ) : (
@@ -2640,17 +2674,21 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
                 (a) => a.task_id === t.id && a.team_member_id === member.id,
               ),
           ).length;
+          const memberProfile = member.email
+            ? data.profiles.find(
+                (profile) =>
+                  profile.email.toLowerCase() === member.email?.toLowerCase(),
+              )
+            : undefined;
+          const memberIsLastAdmin = Boolean(memberProfile?.is_admin && adminCount <= 1);
           return (
             <article key={member.id} className="card task">
               <div className="task-head">
                 <h3>
                   {member.name}{' '}
-                  {member.email &&
-                    data.profiles.some(
-                      (profile) =>
-                        profile.is_admin &&
-                        profile.email.toLowerCase() === member.email?.toLowerCase(),
-                    ) && <span className="badge badge-admin">Beheerder</span>}
+                  {memberProfile?.is_admin && (
+                    <span className="badge badge-admin">Beheerder</span>
+                  )}
                 </h3>
                 <span className="badge badge-plain">{openCount} open klussen</span>
               </div>
@@ -2664,14 +2702,47 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
                 {member.phone && <a href={`tel:${member.phone}`}>{member.phone}</a>}
               </p>
               {data.isAdmin && (
-                <div className="row">
-                  <button type="button" className="btn" onClick={() => startEdit(member)}>
-                    Bewerken
-                  </button>
-                  <button type="button" className="btn btn-danger" onClick={() => remove(member)}>
-                    Verwijderen
-                  </button>
-                </div>
+                <>
+                  <div className="row">
+                    <button type="button" className="btn" onClick={() => startEdit(member)}>
+                      Bewerken
+                    </button>
+                    <button type="button" className="btn btn-danger" onClick={() => remove(member)}>
+                      Verwijderen
+                    </button>
+                    {memberProfile && (
+                      <button
+                        type="button"
+                        className={memberProfile.is_admin ? 'btn btn-danger' : 'btn'}
+                        disabled={adminBusyId === member.id || memberIsLastAdmin}
+                        title={
+                          memberIsLastAdmin
+                            ? 'Dit is de enige beheerder; maak eerst iemand anders medebeheerder.'
+                            : undefined
+                        }
+                        onClick={() => toggleMemberAdmin(member, memberProfile)}
+                      >
+                        {adminBusyId === member.id
+                          ? 'Bezig…'
+                          : memberProfile.is_admin
+                            ? 'Beheerdersrechten afnemen'
+                            : 'Maak medebeheerder'}
+                      </button>
+                    )}
+                  </div>
+                  {!memberProfile && (
+                    <p className="muted">
+                      {member.email
+                        ? 'Nog geen account met dit e-mailadres. Nodig dit teamlid eerst uit via Supabase (Authentication → Users → Invite user); daarna kun je hier medebeheerder maken.'
+                        : 'Vul een e-mailadres in en nodig dit teamlid uit via Supabase; daarna kun je hier medebeheerder maken.'}
+                    </p>
+                  )}
+                  {memberIsLastAdmin && (
+                    <p className="muted">
+                      Dit is de enige beheerder; maak eerst iemand anders medebeheerder.
+                    </p>
+                  )}
+                </>
               )}
             </article>
           );
