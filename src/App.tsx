@@ -38,6 +38,14 @@ import {
   type MeterImportPreview,
 } from './meterImport';
 
+// Testomgeving herkennen: expliciet via VITE_APP_ENV=test (in Vercel alleen
+// voor Preview zetten) of automatisch op elke host die niet de live planner
+// is, zoals een Vercel-previewlink. Zo verwart niemand test met live.
+const LIVE_HOSTNAME = 'onderhoudsplanner-rozendaal.vercel.app';
+export const isTestEnvironment =
+  import.meta.env.VITE_APP_ENV === 'test' ||
+  (typeof window !== 'undefined' && window.location.hostname !== LIVE_HOSTNAME);
+
 type Tab = 'overzicht' | 'planning' | 'meters' | 'team' | 'weekoverzicht';
 
 const TABS: { id: Tab; label: string }[] = [
@@ -265,7 +273,19 @@ function Header({
           height={120}
         />
         <div className="hero-text">
-          <h1>Onderhoud Kasteel Rozendaal</h1>
+          <h1>
+            Onderhoud Kasteel Rozendaal
+            {isTestEnvironment && (
+              <span className="badge badge-test" title="Dit is de testomgeving, niet de live planner">
+                TESTOMGEVING
+              </span>
+            )}
+          </h1>
+          {isTestEnvironment && (
+            <p className="test-warning">
+              Let op: dit is de testomgeving. Wijzigingen hier staan niet in de live planner.
+            </p>
+          )}
           <p>
             {new Date().toLocaleDateString('nl-NL', {
               weekday: 'long',

@@ -223,6 +223,19 @@ a {
   vertical-align: middle;
 }
 
+.badge-test {
+  background: #b3261e;
+  color: #fff;
+  margin-left: 10px;
+  letter-spacing: 0.04em;
+  text-shadow: none;
+  vertical-align: middle;
+}
+
+.test-warning {
+  font-weight: 700;
+}
+
 .btn {
   border: 1px solid var(--border);
   background: #fff;

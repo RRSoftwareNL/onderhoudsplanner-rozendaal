@@ -230,6 +230,22 @@ Controleer dat altijd even vóór je pusht.
    iemand anders ook teamleden en meetpunten mag beheren, maak die
    persoon dan beheerder in de sectie **Beheerders** in dat tabblad.
 
+## Testomgeving: eerst testen, dan live
+
+Wijzigingen gaan eerst naar de branch `test`. Elke push naar `test` bouwt
+in Vercel automatisch een Preview-deployment met een eigen link; alleen
+`main` werkt de live planner bij. De testomgeving gebruikt een apart
+Supabase-testproject, zodat de echte planning en meterstanden tijdens
+testen nooit worden geraakt. In de kop staat dan een rode badge
+**TESTOMGEVING** (automatisch op elk adres dat niet het live adres is, of
+via `VITE_APP_ENV=test` in de Preview-variabelen van Vercel).
+
+Eenmalig inrichten (tweede gratis Supabase-project, `schema.sql` draaien,
+Preview-variabelen in Vercel, testaccount) staat stap voor stap in
+[`supabase/testomgeving.md`](supabase/testomgeving.md). Let op: zet de
+Preview-variabelen naar het testproject vóór je in de Preview gaat
+klikken, anders wijst die nog naar de live database.
+
 ## Kosten
 
 Voor een onderhoudsteam past alles in de gratis lagen van Supabase,
@@ -250,6 +266,7 @@ supabase/schema.sql         tabellen + Row Level Security + realtime
 supabase/admin.sql          beheerders voor bestaande projecten (eenmalig)
 supabase/meetpunten.sql     meetpunten-tabel voor bestaande projecten
 supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmalig)
+supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
 .env.example                voorbeeld voor de twee Supabase-waarden
 ```
 
