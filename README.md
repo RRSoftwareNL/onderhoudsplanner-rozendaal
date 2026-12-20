@@ -156,13 +156,14 @@ Gebouwd volgens het vierlagenmodel:
   seconde, zonder verversen.
 - **PWA**: op iPhone en Android op het beginscherm te zetten, als app
   zonder app store.
-- **Privacyverklaring**: onderaan elk scherm (ook het inlogscherm) staat
-  in de voetnoot de link **Privacyverklaring**. Die opent een venster in
+- **Privacy & Cookieverklaring**: onderaan elk scherm (ook het
+  inlogscherm) staat in de voetnoot de link **Privacy &
+  Cookieverklaring**. Die opent een venster in
   het Nederlands met welke gegevens de planner bewaart, waarvoor, wie erbij
   kan, waar ze staan (Supabase in EU-regio Ierland eu-west-1, Vercel host
   alleen de website, GitHub alleen de code), hoe lang ze bewaard blijven
   en hoe een teamlid inzage, correctie of verwijdering vraagt via een
-  beheerder. Zie ook "Privacy in het kort" hieronder.
+  beheerder. Zie ook "Privacy en cookies in het kort" hieronder.
 
 ## De volledige route: van nul naar online
 
@@ -341,17 +342,22 @@ supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
   zichtbaar voor ingelogde teamleden. Deel ze niet buiten het team.
 - Wachtwoorden van teamleden beheert Supabase; niemand hoeft ze te delen.
 
-## Privacy in het kort
+## Privacy en cookies in het kort
 
-Dezelfde uitleg staat in de app zelf, onder **Privacyverklaring** in de
-voetnoot van elk scherm (ook het inlogscherm). Het is een praktische
+Dezelfde uitleg staat in de app zelf, onder
+**Privacy & Cookieverklaring** in de voetnoot van elk scherm (ook het inlogscherm). Het is een praktische
 verklaring voor het team, geen juridisch document.
 
 - **Welke gegevens**: naam en e-mailadres voor het account, eventueel
   telefoonnummer en rol in de teamlijst, en de inhoud van de planner
   (werkzaamheden, groeilijst, meterstanden, meetpunten, sleutelnummers).
   Alleen voor de planning van het onderhoudsteam; geen verkoop, geen
-  advertenties, alleen functionele browseropslag om ingelogd te blijven.
+  advertenties.
+- **Cookies**: alleen functionele cookies en/of functionele
+  browseropslag (localStorage) om in te loggen en de sessie te bewaren.
+  Geen tracking-, analyse- of advertentiecookies en geen profielvorming;
+  daarom is geen toestemmingsbanner nodig. Wie deze functionele opslag
+  blokkeert of verwijdert, kan niet inloggen of ingelogd blijven.
 - **Wie kan erbij**: alleen ingelogde teamleden zien alles; alleen
   beheerders beheren teamleden en meetpunten.
 - **Supabase** bewaart database en accounts in de EU-regio Ierland

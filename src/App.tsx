@@ -319,7 +319,7 @@ function Header({
 }
 
 // ---------------------------------------------------------------------------
-// Voetnoot met privacyverklaring (zichtbaar op elk scherm, ook inloggen)
+// Voetnoot met Privacy & Cookieverklaring (zichtbaar op elk scherm, ook inloggen)
 // ---------------------------------------------------------------------------
 function PrivacyFooter() {
   const [open, setOpen] = useState(false);
@@ -341,7 +341,7 @@ function PrivacyFooter() {
         Onderhoudsteam kasteel Rozendaal · gegevens zijn alleen zichtbaar voor ingelogde
         teamleden. ·{' '}
         <button type="button" className="footer-link" onClick={() => setOpen(true)}>
-          Privacyverklaring
+          Privacy &amp; Cookieverklaring
         </button>
       </footer>
       {open && (
@@ -359,7 +359,7 @@ function PrivacyFooter() {
             aria-labelledby="privacy-title"
           >
             <div className="modal-head">
-              <h2 id="privacy-title">Privacyverklaring</h2>
+              <h2 id="privacy-title">Privacy &amp; Cookieverklaring</h2>
               <button
                 ref={closeRef}
                 type="button"
@@ -440,10 +440,15 @@ function PrivacyFooter() {
               niet meer, geef dat dan door, dan wordt het aangepast.
             </p>
 
-            <h3>Cookies</h3>
+            <h3>Cookies en browseropslag</h3>
             <p>
-              De planner gebruikt alleen functionele opslag in je browser om ingelogd te
-              blijven. Er zijn geen advertentie- of trackingcookies.
+              De planner gebruikt alleen functionele cookies en/of functionele opslag in je
+              browser (localStorage) die nodig zijn om in te loggen, je sessie te bewaren en
+              de planner veilig te laten werken. Er zijn geen tracking-, analyse- of
+              advertentiecookies en er wordt geen profiel van je gemaakt. Daarom is er geen
+              toestemmingsbanner nodig. Blokkeer of verwijder je deze functionele cookies of
+              browseropslag, dan kun je niet inloggen of ingelogd blijven en werkt de planner
+              niet goed; je wordt dan uitgelogd of komt niet verder dan het inlogscherm.
             </p>
 
             <h3>Vragen?</h3>
