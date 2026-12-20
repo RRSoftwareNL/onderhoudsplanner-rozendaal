@@ -569,12 +569,13 @@ code {
     -webkit-print-color-adjust: exact;
   }
 
-  .print-table th:nth-child(1) { width: 34%; }
-  .print-table th:nth-child(2) { width: 19%; }
-  .print-table th:nth-child(3) { width: 15%; }
-  .print-table th:nth-child(4) { width: 8%; }
-  .print-table th:nth-child(5) { width: 11%; }
-  .print-table th:nth-child(6) { width: 13%; }
+  .print-table th:nth-child(1) { width: 31%; }
+  .print-table th:nth-child(2) { width: 9%; }
+  .print-table th:nth-child(3) { width: 17%; }
+  .print-table th:nth-child(4) { width: 14%; }
+  .print-table th:nth-child(5) { width: 8%; }
+  .print-table th:nth-child(6) { width: 10%; }
+  .print-table th:nth-child(7) { width: 11%; }
 
   .print-table tbody tr {
     height: 30px;

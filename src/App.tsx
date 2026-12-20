@@ -1033,6 +1033,7 @@ interface PrintMeasurementPoint {
   location: string;
   unit?: string | null;
   norm?: string | null;
+  sleutelnummer?: string | null;
   previous?: MeterReading;
 }
 
@@ -1049,6 +1050,7 @@ function printMeasurementPoints(
           location: point.plek,
           unit: point.eenheid,
           norm: point.norm,
+          sleutelnummer: point.sleutelnummer ?? null,
         }))
       : STANDARD_MEASUREMENT_POINTS;
   return base
@@ -1114,6 +1116,7 @@ function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReadin
         <thead>
           <tr>
             <th>Meetpunt / plek</th>
+            <th>Sleutel</th>
             <th>Vorige stand</th>
             <th>Stand / waarde</th>
             <th>Eenheid</th>
@@ -1127,11 +1130,12 @@ function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReadin
             if (group.length === 0) return [];
             return [
               <tr className="print-group" key={`${kind}-group`}>
-                <td colSpan={6}>{METER_LABELS[kind]}</td>
+                <td colSpan={7}>{METER_LABELS[kind]}</td>
               </tr>,
               ...group.map((point) => (
                 <tr key={`${kind}-${point.location}`}>
                   <td>{point.location}{point.norm ? <><br /><small>Norm: {point.norm}</small></> : null}</td>
+                  <td className="print-unit">{point.sleutelnummer || '—'}</td>
                   <td>{previousReadingText(point)}</td>
                   <td />
                   <td className="print-unit">
@@ -1162,6 +1166,7 @@ interface ImportedPoint {
   plek: string;
   eenheid: string | null;
   norm: string | null;
+  sleutelnummer: string | null;
   notities: string | null;
 }
 
@@ -1190,6 +1195,10 @@ const HEADER_ALIASES: Record<string, string[]> = {
   ],
   eenheid: ['eenheid', 'unit', 'units'],
   norm: ['norm', 'richtwaarde', 'grenswaarde', 'streefwaarde', 'standard'],
+  sleutelnummer: [
+    'sleutelnummer', 'sleutel', 'sleutelnr', 'sleutelcode', 'key', 'keynumber',
+    'keyno', 'toegangssleutel',
+  ],
   notities: ['notities', 'notitie', 'opmerking', 'opmerkingen', 'notes', 'note', 'comment', 'bijzonderheden'],
 };
 
@@ -1222,10 +1231,11 @@ function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPre
   const plekCol = column('plek');
   const eenheidCol = column('eenheid');
   const normCol = column('norm');
+  const sleutelCol = column('sleutelnummer');
   const notitiesCol = column('notities');
   if (soortCol < 0 || plekCol < 0) {
     errors.push(
-      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Notities (zie Voorbeeld-Excel).',
+      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Sleutelnummer, Notities (zie Voorbeeld-Excel).',
     );
     return { points: [], skipped: rows.length - 1, errors, duplicates: 0 };
   }
@@ -1251,6 +1261,7 @@ function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPre
       plek,
       eenheid: eenheidCol >= 0 ? cellText(row[eenheidCol]) || null : null,
       norm: normCol >= 0 ? cellText(row[normCol]) || null : null,
+      sleutelnummer: sleutelCol >= 0 ? cellText(row[sleutelCol]) || null : null,
       notities: notitiesCol >= 0 ? cellText(row[notitiesCol]) || null : null,
     };
     byKey.set(`${soort}|${plek.toLocaleLowerCase('nl-NL')}`, point);
@@ -1270,6 +1281,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
   const [plek, setPlek] = useState('');
   const [eenheid, setEenheid] = useState('');
   const [norm, setNorm] = useState('');
+  const [sleutelnummer, setSleutelnummer] = useState('');
   const [notities, setNotities] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -1282,6 +1294,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
     setPlek('');
     setEenheid('');
     setNorm('');
+    setSleutelnummer('');
     setNotities('');
   }
 
@@ -1297,6 +1310,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
         plek: plek.trim(),
         eenheid: eenheid.trim() || null,
         norm: norm.trim() || null,
+        sleutelnummer: sleutelnummer.trim() || null,
         notities: notities.trim() || null,
       };
       const { error: err } = editingId
@@ -1390,15 +1404,15 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
     setError(null);
     try {
       const { default: writeXlsxFile } = await import('write-excel-file/browser');
-      const headers = ['Soort', 'Plek', 'Eenheid', 'Norm', 'Notities'];
+      const headers = ['Soort', 'Plek', 'Eenheid', 'Norm', 'Sleutelnummer', 'Notities'];
       const examples: string[][] = [
-        ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', 'Meterstand opnemen'],
-        ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', ''],
-        ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', ''],
-        ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '5 minuten doorspoelen'],
-        ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', ''],
-        ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', ''],
-        ['temperatuur', 'Oranjerie — ruimtetemperatuur', '°C', '', ''],
+        ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', '12', 'Meterstand opnemen'],
+        ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', '12', ''],
+        ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', '12', ''],
+        ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '', '5 minuten doorspoelen'],
+        ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', '', ''],
+        ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', '7', ''],
+        ['temperatuur', 'Oranjerie — ruimtetemperatuur', '°C', '', '', ''],
       ];
       await writeXlsxFile(
         [
@@ -1407,7 +1421,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
         ],
         {
           sheet: 'Meetpunten',
-          columns: [{ width: 18 }, { width: 48 }, { width: 12 }, { width: 18 }, { width: 32 }],
+          columns: [{ width: 18 }, { width: 48 }, { width: 12 }, { width: 18 }, { width: 16 }, { width: 32 }],
         },
       ).toFile('voorbeeld-meetpunten-kasteel-rozendaal.xlsx');
     } catch (err) {
@@ -1465,7 +1479,8 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       </div>
       {data.isAdmin && (
         <p className="muted">
-          Excel-indeling: eerste rij koppen <strong>Soort, Plek, Eenheid, Norm, Notities</strong>{' '}
+          Excel-indeling: eerste rij koppen{' '}
+          <strong>Soort, Plek, Eenheid, Norm, Sleutelnummer, Notities</strong>{' '}
           (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
           Omschrijving heten). Soort: gas, elektriciteit, water, legionella of temperatuur.
         </p>
@@ -1493,6 +1508,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                     <th>Plek</th>
                     <th>Eenheid</th>
                     <th>Norm</th>
+                    <th>Sleutelnummer</th>
                     <th>Notities</th>
                   </tr>
                 </thead>
@@ -1503,6 +1519,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                       <td>{p.plek}</td>
                       <td>{p.eenheid ?? ''}</td>
                       <td>{p.norm ?? ''}</td>
+                      <td>{p.sleutelnummer ?? ''}</td>
                       <td>{p.notities ?? ''}</td>
                     </tr>
                   ))}
@@ -1563,6 +1580,14 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
             Norm
             <input value={norm} onChange={(e) => setNorm(e.target.value)} placeholder="Bijv. warm ≥ 55 °C" />
           </label>
+          <label>
+            Sleutelnummer
+            <input
+              value={sleutelnummer}
+              onChange={(e) => setSleutelnummer(e.target.value)}
+              placeholder="Sleutel toegangsruimte/meterkast, bijv. 12"
+            />
+          </label>
         </div>
         <label>
           Notities
@@ -1604,7 +1629,12 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                       {!point.actief && ' (inactief)'}
                       <br />
                       <span className="muted">
-                        {[point.eenheid, point.norm ? `norm ${point.norm}` : null, point.notities]
+                        {[
+                          point.eenheid,
+                          point.norm ? `norm ${point.norm}` : null,
+                          point.sleutelnummer ? `sleutel ${point.sleutelnummer}` : null,
+                          point.notities,
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
@@ -1620,6 +1650,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
                           setPlek(point.plek);
                           setEenheid(point.eenheid ?? '');
                           setNorm(point.norm ?? '');
+                          setSleutelnummer(point.sleutelnummer ?? '');
                           setNotities(point.notities ?? '');
                         }}
                       >
@@ -2130,6 +2161,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         'Datum',
         'Soort',
         'Plek/meter/tappunt',
+        'Sleutelnummer',
         'Stand/waarde',
         'Eenheid',
         'Verbruik sinds vorige stand',
@@ -2146,10 +2178,17 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
             : undefined;
         const consumption =
           prev && r.value !== null && prev.value !== null ? r.value - prev.value : null;
+        const point = data.meterPoints.find(
+          (p) =>
+            p.soort === r.kind &&
+            p.plek.trim().toLocaleLowerCase('nl-NL') ===
+              (r.location ?? '').trim().toLocaleLowerCase('nl-NL'),
+        );
         return [
           { value: parseISODate(r.reading_date), type: Date, format: 'dd-mm-yyyy' },
           METER_LABELS[r.kind],
           r.location ?? null,
+          point?.sleutelnummer ?? null,
           r.value !== null ? { value: r.value, type: Number, format: '#,##0.###' } : null,
           METER_UNITS[r.kind] || null,
           consumption !== null
@@ -2182,6 +2221,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
             { width: 12 },
             { width: 24 },
             { width: 26 },
+            { width: 16 },
             { width: 15 },
             { width: 10 },
             { width: 24 },

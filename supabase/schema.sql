@@ -182,6 +182,7 @@ create table if not exists public.meter_points (
   plek text not null,
   eenheid text,
   norm text,
+  sleutelnummer text,
   notities text,
   actief boolean not null default true,
   created_at timestamptz not null default now(),
@@ -191,6 +192,12 @@ create table if not exists public.meter_points (
 
 create index if not exists meter_points_soort_plek_idx
   on public.meter_points (soort, plek);
+
+-- Genummerde sleutel voor de toegangsruimte/meterkast van dit meetpunt.
+-- Bestaande projecten: draai supabase/sleutels.sql eenmalig apart.
+alter table public.meter_points
+  add column if not exists sleutelnummer text;
+
 create index if not exists tasks_due_date_idx on public.tasks (due_date);
 create index if not exists tasks_status_idx on public.tasks (status);
 create index if not exists task_assignees_member_idx
