@@ -101,10 +101,11 @@ Gebouwd volgens het vierlagenmodel:
   opnames als `.xlsx`-bestand
   (`meterstanden-kasteel-rozendaal-JJJJ-MM-DD.xlsx`), gesorteerd op datum
   en soort, met verbruik sinds de vorige stand op dezelfde plek en het
-  sleutelnummer van het meetpunt als dat is vastgelegd.
+  sleutelnummer en de sleutelkleur van het meetpunt als die zijn vastgelegd.
   Met **Print opnamelijst** print je een A4-lijst om met pen langs de
-  meters en tappunten te lopen, met per meetpunt het sleutelnummer van de
-  toegangsruimte/meterkast en de vorige stand erbij als die bekend is.
+  meters en tappunten te lopen, met per meetpunt het sleutelnummer en de
+  sleutelkleur van de toegangsruimte/meterkast en de vorige stand erbij
+  als die bekend is.
   Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   (.xlsx of .csv, eerste werkblad). Drie indelingen worden herkend:
   **lang** (kolommen Datum, Soort, Plek, Stand, eventueel Eenheid,
@@ -123,14 +124,17 @@ Gebouwd volgens het vierlagenmodel:
 - **Meetpunten**: de vaste opnameplekken (meters, legionella-
   controleplekken, temperatuurplekken) beheer je in het tabblad
   Meterstanden, handmatig of via **Importeer meetpunten uit Excel**
-  (.xlsx of .csv). Per meetpunt kan het **sleutelnummer** van de
-  toegangsruimte of meterkast worden vastgelegd (genummerde sleutels);
-  dat nummer staat in de meetpuntenlijst, op de printbare opnamelijst en
-  in de Excel-export van de meterstanden. Excel-indeling: eerste rij
-  koppen `Soort, Plek, Eenheid, Norm, Sleutelnummer, Notities` (alleen
-  Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie,
-  Ruimte of Omschrijving heten, en voor het sleutelnummer ook Sleutel of
-  Key). Soort: gas, elektriciteit, water, legionella of
+  (.xlsx of .csv). Per meetpunt kunnen het **sleutelnummer** en de
+  **sleutelkleur** van de toegangsruimte of meterkast worden vastgelegd
+  (genummerde, gekleurde sleutels); nummer en kleur staan in de
+  meetpuntenlijst (met gekleurd bolletje), op de printbare opnamelijst en
+  in de Excel-export van de meterstanden. De kleur is vrije tekst met
+  suggesties (rood, blauw, groen, geel, zwart, wit, oranje, paars, grijs,
+  bruin). Excel-indeling: eerste rij koppen
+  `Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities`
+  (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie,
+  Locatie, Ruimte of Omschrijving heten, voor het sleutelnummer ook
+  Sleutel of Key, en voor de sleutelkleur ook Kleur). Soort: gas, elektriciteit, water, legionella of
   temperatuur. De app toont eerst een voorbeeld met herkende en
   overgeslagen rijen; pas na bevestiging wordt er geïmporteerd.
   Bestaande punten (zelfde soort + plek) worden bijgewerkt, nooit
@@ -143,7 +147,9 @@ Gebouwd volgens het vierlagenmodel:
   om de meetpunten-tabel aan te maken (nieuwe installs krijgen hem al
   via `schema.sql`). Bestaat de meetpunten-tabel al, draai dan eenmalig
   [`supabase/sleutels.sql`](supabase/sleutels.sql) om de kolom
-  `sleutelnummer` toe te voegen.
+  `sleutelnummer` toe te voegen, en
+  [`supabase/sleutelkleur.sql`](supabase/sleutelkleur.sql) om de kolom
+  `sleutelkleur` toe te voegen (eerst in het testproject, daarna live).
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
   telefoonnummer (klikbare mail-/bellinks). Toevoegen, wijzigen en
   verwijderen kan alleen een beheerder; anderen zien de lijst alleen.
@@ -393,6 +399,7 @@ supabase/schema.sql         tabellen + Row Level Security + realtime
 supabase/admin.sql          beheerders voor bestaande projecten (eenmalig)
 supabase/meetpunten.sql     meetpunten-tabel voor bestaande projecten
 supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmalig)
+supabase/sleutelkleur.sql    sleutelkleur-kolom voor bestaande projecten (eenmalig, test + live)
 supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
@@ -429,7 +436,8 @@ verklaring voor het team, geen juridisch document.
 
 - **Welke gegevens**: naam en e-mailadres voor het account, eventueel
   telefoonnummer en rol in de teamlijst, en de inhoud van de planner
-  (werkzaamheden, groeilijst, meterstanden, meetpunten, sleutelnummers).
+  (werkzaamheden, groeilijst, meterstanden, meetpunten, sleutelnummers
+  en sleutelkleuren).
   Alleen voor de planning van het onderhoudsteam; geen verkoop, geen
   advertenties.
 - **Cookies**: alleen functionele cookies en/of functionele

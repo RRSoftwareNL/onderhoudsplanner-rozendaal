@@ -22,6 +22,7 @@ create table if not exists public.meter_points (
   eenheid text,
   norm text,
   sleutelnummer text,
+  sleutelkleur text,
   notities text,
   actief boolean not null default true,
   created_at timestamptz not null default now(),
@@ -36,6 +37,12 @@ create index if not exists meter_points_soort_plek_idx
 -- Bestaande projecten: draai supabase/sleutels.sql eenmalig apart.
 alter table public.meter_points
   add column if not exists sleutelnummer text;
+
+-- Kleur van die sleutel (bijv. rood, blauw), zodat de juiste sleutel
+-- sneller te vinden is. Bestaande projecten: draai
+-- supabase/sleutelkleur.sql eenmalig apart.
+alter table public.meter_points
+  add column if not exists sleutelkleur text;
 
 -- updated_at automatisch bijwerken (functie bestaat al via schema.sql;
 -- hier opnieuw gedefinieerd zodat dit bestand ook los werkt).
