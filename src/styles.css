@@ -470,3 +470,126 @@ code {
     font-size: 0.95rem;
   }
 }
+
+/* Printbare opnamelijst: alleen zichtbaar op papier/PDF */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .hero,
+  .tabs,
+  .footer,
+  .screen-only {
+    display: none !important;
+  }
+
+  .content {
+    max-width: none;
+    padding: 0;
+  }
+
+  .print-sheet {
+    display: block;
+    font-size: 10pt;
+    line-height: 1.25;
+  }
+
+  .print-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+    border-bottom: 2px solid #000;
+  }
+
+  .print-logo {
+    width: 105px;
+    height: auto;
+    filter: grayscale(1);
+  }
+
+  .print-header h1 {
+    margin: 0 0 5px;
+    font-size: 18pt;
+    line-height: 1.1;
+  }
+
+  .print-header p {
+    margin: 0 0 3px;
+  }
+
+  .print-recorded-by {
+    margin-left: 28px;
+    white-space: nowrap;
+  }
+
+  .print-subtitle {
+    font-size: 9pt;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #555;
+    padding: 4px 5px;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: break-word;
+  }
+
+  .print-table th {
+    background: #e8e8e8;
+    font-size: 9pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-table th:nth-child(1) { width: 34%; }
+  .print-table th:nth-child(2) { width: 19%; }
+  .print-table th:nth-child(3) { width: 15%; }
+  .print-table th:nth-child(4) { width: 8%; }
+  .print-table th:nth-child(5) { width: 11%; }
+  .print-table th:nth-child(6) { width: 13%; }
+
+  .print-table tbody tr {
+    height: 30px;
+    break-inside: avoid;
+  }
+
+  .print-table .print-group {
+    height: 22px;
+  }
+
+  .print-table .print-group td {
+    background: #d9d9d9;
+    font-weight: 700;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-unit {
+    text-align: center !important;
+  }
+
+  .print-footer {
+    margin: 7px 0 0;
+    font-size: 8.5pt;
+  }
+}

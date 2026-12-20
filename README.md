@@ -34,6 +34,8 @@ Gebouwd volgens het vierlagenmodel:
   opnames als `.xlsx`-bestand
   (`meterstanden-kasteel-rozendaal-JJJJ-MM-DD.xlsx`), gesorteerd op datum
   en soort, met verbruik sinds de vorige stand op dezelfde plek.
+  Met **Print opnamelijst** print je een A4-lijst om met pen langs de
+  meters en tappunten te lopen, met de vorige stand erbij als die bekend is.
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
   telefoonnummer (klikbare mail-/bellinks).
 - **Weekoverzicht**: kant-en-klare tekst om te kopiëren en door te sturen,

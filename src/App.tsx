@@ -902,6 +902,139 @@ function LatestReadings({ data }: { data: PlannerData }) {
   );
 }
 
+const STANDARD_MEASUREMENT_POINTS: { kind: MeterKind; location: string }[] = [
+  { kind: 'gas', location: 'G-01 · Technische ruimte / meterkast — hoofdmeter gas' },
+  { kind: 'gas', location: 'G-02 · Oranjerie — gasmeter (indien aanwezig)' },
+  { kind: 'elektriciteit', location: 'E-01 · Technische ruimte / meterkast — hoofdmeter totaal' },
+  { kind: 'elektriciteit', location: 'E-02 · Technische ruimte / meterkast — normaal/dal apart' },
+  { kind: 'elektriciteit', location: 'E-03 · Waterwerken / Bedriegertjes — pompen (indien aparte meter)' },
+  { kind: 'water', location: 'W-01 · Technische ruimte / meterkast — hoofdmeter water' },
+  { kind: 'water', location: 'W-02 · Waterwerken / Bedriegertjes — watermeter (indien aanwezig)' },
+  { kind: 'water', location: 'W-03 · Tuin / buitenkranen — watermeter (indien aanwezig)' },
+  { kind: 'legionella', location: 'L-01 · Hoofdgebouw — keuken' },
+  { kind: 'legionella', location: 'L-02 · Hoofdgebouw — toiletten' },
+  { kind: 'legionella', location: 'L-03 · Hoofdgebouw — douche/kleedruimte' },
+  { kind: 'legionella', location: 'L-04 · Oranjerie — tappunt' },
+  { kind: 'legionella', location: 'L-05 · Theekoepel — tappunt (indien aanwezig)' },
+  { kind: 'legionella', location: 'L-06 · Buitenkranen / tuin' },
+  { kind: 'legionella', location: 'L-07 · Technische ruimte — boiler/warmwaterbereider' },
+  { kind: 'temperatuur', location: 'T-01 · Hoofdgebouw — representatieve ruimte' },
+  { kind: 'temperatuur', location: 'T-02 · Oranjerie — ruimtetemperatuur' },
+  { kind: 'temperatuur', location: 'T-03 · Theekoepel — ruimtetemperatuur' },
+  { kind: 'temperatuur', location: 'T-04 · Schelpengalerij — ruimtetemperatuur' },
+  { kind: 'temperatuur', location: 'T-05 · Kelder — temperatuur' },
+  { kind: 'temperatuur', location: 'T-06 · Zolder — temperatuur' },
+  { kind: 'temperatuur', location: 'T-07 · Waterwerken / Bedriegertjes — technische ruimte pompen' },
+];
+
+interface PrintMeasurementPoint {
+  kind: MeterKind;
+  location: string;
+  previous?: MeterReading;
+}
+
+function printMeasurementPoints(readings: MeterReading[]): PrintMeasurementPoint[] {
+  if (readings.length === 0) return STANDARD_MEASUREMENT_POINTS;
+  const points = new Map<string, PrintMeasurementPoint>();
+  // readings staan nieuwste eerst; de eerste per soort+plek is dus de vorige stand.
+  for (const reading of readings) {
+    const location = reading.location?.trim() || 'Plek niet opgegeven';
+    const key = `${reading.kind}|${location.toLocaleLowerCase('nl-NL')}`;
+    if (!points.has(key)) points.set(key, { kind: reading.kind, location, previous: reading });
+  }
+  const order = Object.keys(METER_LABELS) as MeterKind[];
+  return [...points.values()].sort(
+    (a, b) =>
+      order.indexOf(a.kind) - order.indexOf(b.kind) ||
+      a.location.localeCompare(b.location, 'nl-NL'),
+  );
+}
+
+function previousReadingText(point: PrintMeasurementPoint): string {
+  const r = point.previous;
+  if (!r) return '—';
+  const date = formatDateNL(r.reading_date);
+  if (point.kind === 'legionella') {
+    const parts = [
+      r.flushed ? 'doorgespoeld' : 'niet doorgespoeld',
+      r.flush_minutes !== null ? `${formatNumberNL(r.flush_minutes)} min` : null,
+      r.water_temperature_c !== null ? `${formatNumberNL(r.water_temperature_c)} °C` : null,
+    ].filter(Boolean);
+    return `${parts.join(' · ')} (${date})`;
+  }
+  return `${formatNumberNL(r.value)} ${METER_UNITS[point.kind]} (${date})`;
+}
+
+function PrintMeasurementList({ readings }: { readings: MeterReading[] }) {
+  const points = printMeasurementPoints(readings);
+  const kinds = Object.keys(METER_LABELS) as MeterKind[];
+  const readingDay = nextReadingDay();
+  return (
+    <section className="print-sheet" aria-hidden="true">
+      <div className="print-header">
+        <img
+          className="print-logo"
+          src="/logo-geldersch-landschap-kasteelen.png"
+          alt="Geldersch Landschap & Kasteelen"
+          width={222}
+          height={120}
+        />
+        <div>
+          <h1>Opnamelijst Kasteel Rozendaal</h1>
+          <p>
+            Datum: <strong>{formatDateNL(readingDay)}</strong>
+            <span className="print-recorded-by">Opgenomen door: ________________________</span>
+          </p>
+          <p className="print-subtitle">
+            Alle opnames op de 1e donderdag van de maand. Punten die niet aanwezig zijn:
+            doorstrepen.
+          </p>
+        </div>
+      </div>
+      <table className="print-table">
+        <thead>
+          <tr>
+            <th>Meetpunt / plek</th>
+            <th>Vorige stand</th>
+            <th>Stand / waarde</th>
+            <th>Eenheid</th>
+            <th>Doorgespoeld (min)</th>
+            <th>Paraaf / notitie</th>
+          </tr>
+        </thead>
+        <tbody>
+          {kinds.flatMap((kind) => {
+            const group = points.filter((point) => point.kind === kind);
+            if (group.length === 0) return [];
+            return [
+              <tr className="print-group" key={`${kind}-group`}>
+                <td colSpan={6}>{METER_LABELS[kind]}</td>
+              </tr>,
+              ...group.map((point) => (
+                <tr key={`${kind}-${point.location}`}>
+                  <td>{point.location}</td>
+                  <td>{previousReadingText(point)}</td>
+                  <td />
+                  <td className="print-unit">
+                    {kind === 'legionella' ? '°C' : METER_UNITS[kind]}
+                  </td>
+                  <td>{kind === 'legionella' ? '☐  ____' : '—'}</td>
+                  <td />
+                </tr>
+              )),
+            ];
+          })}
+        </tbody>
+      </table>
+      <p className="print-footer">
+        Legionella-richtwaarden: warm ≥ 55 °C aan het tappunt, koud ≤ 20 °C, boiler ≥ 60 °C;
+        het legionellabeheersplan blijft leidend. Na afloop de waarden invoeren in de planner.
+      </p>
+    </section>
+  );
+}
+
+
 function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
   const [kind, setKind] = useState<MeterKind>('gas');
   const [date, setDate] = useState(lastReadingDay());
@@ -1070,7 +1203,8 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
   const history = data.readings.filter((r) => filter === 'alle' || r.kind === filter);
 
   return (
-    <div>
+    <>
+    <div className="screen-only">
       <section className="card">
         <h2>Laatste opname per soort</h2>
         <p className="muted">
@@ -1181,6 +1315,9 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
       <section className="card">
         <div className="toolbar">
           <h2>Geschiedenis</h2>
+          <button type="button" className="btn" onClick={() => window.print()}>
+            Print opnamelijst
+          </button>
           <button
             type="button"
             className="btn btn-primary"
@@ -1249,6 +1386,8 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         )}
       </section>
     </div>
+    <PrintMeasurementList readings={data.readings} />
+    </>
   );
 }
 
