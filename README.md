@@ -16,7 +16,17 @@ Gebouwd volgens het vierlagenmodel:
 ## Wat kan de app?
 
 - **Inloggen** via Supabase Auth (e-mail/wachtwoord). Alleen ingelogde
-  teamleden kunnen iets zien of wijzigen.
+  teamleden kunnen iets zien of wijzigen. Wie via een uitnodigingslink
+  (Supabase **Invite user**) of een herstellink binnenkomt, krijgt eerst
+  het scherm **Kies een wachtwoord** (minimaal 8 tekens, twee keer
+  invullen) en gaat daarna de planner in. Op het inlogscherm staat
+  **Wachtwoord vergeten?**: daarmee vraag je per e-mail een link aan om
+  een nieuw wachtwoord te kiezen (de melding is altijd dezelfde, zodat
+  niet te zien is of een adres een account heeft). Ingelogd kun je je
+  wachtwoord wijzigen onderaan het tabblad **Team** bij
+  **Mijn wachtwoord**. Voorwaarde: in Supabase staan onder
+  **Authentication → URL Configuration** de Site URL en Redirect URLs op
+  het adres van de planner (zie stap 4, punt 5).
 - **Beheerders**: alleen beheerders kunnen teamleden en meetpunten
   toevoegen, wijzigen, verwijderen of importeren. Iedereen met een
   account kan alles bekijken en werkzaamheden en meterstanden bewerken.
@@ -208,6 +218,9 @@ Controleer dat altijd even vóór je pusht.
 
 1. Nodig de teamleden uit in Supabase (**Authentication → Users → Invite
    user**) of laat ze zichzelf aanmelden als je dat open hebt laten staan.
+   Een uitgenodigd teamlid klikt op de link in de e-mail, kiest in de
+   planner een wachtwoord en kan daarna voortaan gewoon inloggen.
+   Wachtwoord kwijt? Op het inlogscherm staat **Wachtwoord vergeten?**.
 2. Stuur ze de Vercel-link. Op de telefoon: open de link in de browser en
    kies **Zet op beginscherm** (iPhone: deelknop; Android: menu), dan
    voelt het als een app.

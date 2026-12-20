@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase, supabaseConfigured } from './supabase';
+import {
+  initialAuthLinkFailed,
+  initialAuthLinkType,
+  supabase,
+  supabaseConfigured,
+} from './supabase';
 import {
   CATEGORIES,
   METER_LABELS,
@@ -58,6 +63,186 @@ function friendlyError(err: unknown, fallback: string): string {
     return 'Dit bestaat al in de planner (dubbele invoer).';
   }
   return message || fallback;
+}
+
+
+// Supabase-authfouten in het Nederlands vertalen.
+function friendlyAuthError(err: unknown, fallback: string): string {
+  const obj = (err ?? {}) as { message?: string; code?: string };
+  const message = err instanceof Error ? err.message : (obj.message ?? '');
+  if (/invalid login credentials/i.test(message)) {
+    return 'E-mailadres of wachtwoord klopt niet.';
+  }
+  if (/email not confirmed/i.test(message)) {
+    return 'Bevestig eerst je e-mailadres via de link in je mailbox en log daarna in.';
+  }
+  if (/user already registered|already been registered/i.test(message)) {
+    return 'Er bestaat al een account met dit e-mailadres. Log in of gebruik "Wachtwoord vergeten?".';
+  }
+  if (/signups? not allowed|signup.*disabled/i.test(message)) {
+    return 'Zelf aanmelden staat uit. Vraag een beheerder om je uit te nodigen.';
+  }
+  if (/new password should be different|same as the old password/i.test(message)) {
+    return 'Kies een ander wachtwoord dan je huidige wachtwoord.';
+  }
+  if (/password should be at least|weak password|password is too weak/i.test(message)) {
+    return 'Dit wachtwoord is te zwak. Kies een langer wachtwoord (minimaal 8 tekens).';
+  }
+  if (/auth session missing|session.*missing|not authenticated|jwt expired|invalid.*token|otp.*expired|expired/i.test(message)) {
+    return 'Deze link is verlopen of al gebruikt. Vraag een nieuwe uitnodiging aan of gebruik "Wachtwoord vergeten?" op het inlogscherm.';
+  }
+  if (/rate limit|too many requests|over_email_send_rate_limit/i.test(message)) {
+    return 'Te veel pogingen achter elkaar. Wacht even en probeer het daarna opnieuw.';
+  }
+  if (/failed to fetch|network/i.test(message)) {
+    return 'Verbinding met de server mislukt. Controleer je internetverbinding en probeer het opnieuw.';
+  }
+  if (/invalid email|unable to validate email/i.test(message)) {
+    return 'Dit e-mailadres lijkt niet te kloppen. Controleer het en probeer opnieuw.';
+  }
+  return fallback;
+}
+
+// Formulier om een (nieuw) wachtwoord te kiezen: gebruikt na een
+// uitnodigings-/herstellink en bij "Mijn wachtwoord wijzigen" in Team.
+function PasswordForm({
+  submitLabel,
+  onDone,
+}: {
+  submitLabel: string;
+  onDone?: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [passwordAgain, setPasswordAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setError(null);
+    setDone(false);
+    if (password.length < 8) {
+      setError('Kies een wachtwoord van minimaal 8 tekens.');
+      return;
+    }
+    if (password !== passwordAgain) {
+      setError('De twee wachtwoorden zijn niet gelijk. Vul ze opnieuw in.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: err } = await supabase.auth.updateUser({ password });
+      if (err) throw err;
+      setPassword('');
+      setPasswordAgain('');
+      setDone(true);
+      onDone?.();
+    } catch (err) {
+      setError(friendlyAuthError(err, 'Wachtwoord opslaan mislukt. Probeer het opnieuw.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="form">
+      <label>
+        Nieuw wachtwoord
+        <input
+          type="password"
+          required
+          minLength={8}
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </label>
+      <label>
+        Herhaal het wachtwoord
+        <input
+          type="password"
+          required
+          minLength={8}
+          autoComplete="new-password"
+          value={passwordAgain}
+          onChange={(e) => setPasswordAgain(e.target.value)}
+        />
+      </label>
+      <p className="muted">Minimaal 8 tekens. Bewaar het op een veilige plek.</p>
+      {error && <p className="alert alert-error">{error}</p>}
+      {done && <p className="alert alert-ok">Je wachtwoord is opgeslagen.</p>}
+      <button type="submit" className="btn btn-primary" disabled={busy}>
+        {busy ? 'Bezig…' : submitLabel}
+      </button>
+    </form>
+  );
+}
+
+// Scherm na een uitnodigingslink (invite) of herstellink (recovery):
+// eerst een wachtwoord kiezen, daarna pas de planner in.
+function ChoosePasswordPage({
+  session,
+  linkType,
+  onDone,
+  onSkip,
+}: {
+  session: Session;
+  linkType: string | null;
+  onDone: () => void;
+  onSkip: () => void;
+}) {
+  return (
+    <div className="page">
+      <Header session={null} />
+      <main className="content narrow">
+        <section className="card">
+          <h2>Kies een wachtwoord</h2>
+          <p className="muted">
+            {linkType === 'recovery'
+              ? 'Je hebt een nieuwe inloglink aangevraagd. Kies hieronder een nieuw wachtwoord voor je account'
+              : 'Welkom bij de onderhoudsplanner van kasteel Rozendaal. Kies hieronder een wachtwoord voor je account'}
+            {session.user.email ? (
+              <>
+                {' '}
+                (<strong>{session.user.email}</strong>)
+              </>
+            ) : null}
+            . Daarmee kun je voortaan gewoon inloggen.
+          </p>
+          <PasswordForm submitLabel="Wachtwoord opslaan en naar de planner" onDone={onDone} />
+          <button type="button" className="linklike" onClick={onSkip}>
+            Later instellen
+          </button>
+          <p className="muted">
+            Sla je dit over, dan kun je je wachtwoord alsnog instellen via het tabblad Team,
+            zolang je ingelogd blijft.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+// Eigen wachtwoord wijzigen, onderaan het tabblad Team.
+function ChangePasswordSection() {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="card">
+      <h2>Mijn wachtwoord</h2>
+      {!open ? (
+        <>
+          <p className="muted">Je kunt hier je eigen inlogwachtwoord wijzigen.</p>
+          <button type="button" className="btn" onClick={() => setOpen(true)}>
+            Wachtwoord wijzigen
+          </button>
+        </>
+      ) : (
+        <PasswordForm submitLabel="Nieuw wachtwoord opslaan" />
+      )}
+    </section>
+  );
 }
 
 function Header({
@@ -164,10 +349,35 @@ function SetupPage() {
 function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<'inloggen' | 'aanmelden'>('inloggen');
+  const [mode, setMode] = useState<'inloggen' | 'aanmelden' | 'vergeten'>('inloggen');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    initialAuthLinkFailed
+      ? 'Deze link is verlopen of al gebruikt. Vraag een nieuwe uitnodiging aan, of vraag hieronder via "Wachtwoord vergeten?" een nieuwe inloglink aan.'
+      : null,
+  );
+
+  async function submitForgot(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      });
+    } catch {
+      // Bewust dezelfde melding als bij succes: zo is niet te zien
+      // of een e-mailadres wel of niet een account heeft.
+    } finally {
+      setBusy(false);
+      setMessage(
+        'Als er een account met dit e-mailadres bestaat, is er een e-mail verstuurd met een link om een nieuw wachtwoord te kiezen. Kijk ook in je spammap.',
+      );
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -194,7 +404,7 @@ function LoginPage() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Er ging iets mis. Probeer het opnieuw.');
+      setError(friendlyAuthError(err, 'Er ging iets mis. Probeer het opnieuw.'));
     } finally {
       setBusy(false);
     }
@@ -205,11 +415,37 @@ function LoginPage() {
       <Header session={null} />
       <main className="content narrow">
         <section className="card">
-          <h2>{mode === 'inloggen' ? 'Inloggen' : 'Account aanmaken'}</h2>
+          <h2>
+            {mode === 'inloggen'
+              ? 'Inloggen'
+              : mode === 'aanmelden'
+                ? 'Account aanmaken'
+                : 'Wachtwoord vergeten'}
+          </h2>
           <p className="muted">
-            Alleen voor het onderhoudsteam van kasteel Rozendaal. Na het inloggen ziet iedereen
-            dezelfde planning, teamleden en meterstanden.
+            {mode === 'vergeten'
+              ? 'Vul je e-mailadres in. Je krijgt dan een link om een nieuw wachtwoord te kiezen.'
+              : 'Alleen voor het onderhoudsteam van kasteel Rozendaal. Na het inloggen ziet iedereen dezelfde planning, teamleden en meterstanden.'}
           </p>
+          {mode === 'vergeten' ? (
+            <form onSubmit={submitForgot} className="form">
+              <label>
+                E-mailadres
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              {error && <p className="alert alert-error">{error}</p>}
+              {message && <p className="alert alert-ok">{message}</p>}
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                {busy ? 'Bezig…' : 'Stuur mij een inloglink'}
+              </button>
+            </form>
+          ) : (
           <form onSubmit={submit} className="form">
             <label>
               E-mailadres
@@ -238,10 +474,28 @@ function LoginPage() {
               {busy ? 'Bezig…' : mode === 'inloggen' ? 'Inloggen' : 'Account aanmaken'}
             </button>
           </form>
+          )}
+          {mode === 'inloggen' && (
+            <button
+              type="button"
+              className="linklike"
+              onClick={() => {
+                setError(null);
+                setMessage(null);
+                setMode('vergeten');
+              }}
+            >
+              Wachtwoord vergeten?
+            </button>
+          )}
           <button
             type="button"
             className="linklike"
-            onClick={() => setMode(mode === 'inloggen' ? 'aanmelden' : 'inloggen')}
+            onClick={() => {
+              setError(null);
+              setMessage(null);
+              setMode(mode === 'inloggen' ? 'aanmelden' : 'inloggen');
+            }}
           >
             {mode === 'inloggen'
               ? 'Nog geen account? Maak er een aan'
@@ -2788,6 +3042,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
           );
         })
       )}
+      <ChangePasswordSection />
     </div>
   );
 }
@@ -2914,6 +3169,11 @@ function WeekTab({ data }: { data: PlannerData }) {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  // Via een uitnodigings- of herstellink binnengekomen: eerst wachtwoord kiezen.
+  const [needsPassword, setNeedsPassword] = useState(
+    initialAuthLinkType === 'invite' || initialAuthLinkType === 'recovery',
+  );
+  const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('overzicht');
   const data = usePlannerData(session);
 
@@ -2926,7 +3186,8 @@ export default function App() {
       setSession(sessionData.session);
       setAuthLoading(false);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (event === 'PASSWORD_RECOVERY') setNeedsPassword(true);
       setSession(newSession);
       setAuthLoading(false);
     });
@@ -2945,6 +3206,24 @@ export default function App() {
     );
   }
   if (!session) return <LoginPage />;
+  if (needsPassword) {
+    const finish = (notice: string | null) => {
+      // Haal de tokens uit de adresbalk, zodat verversen niet opnieuw vraagt.
+      window.history.replaceState(null, '', window.location.pathname);
+      setNeedsPassword(false);
+      setPasswordNotice(notice);
+    };
+    return (
+      <ChoosePasswordPage
+        session={session}
+        linkType={initialAuthLinkType}
+        onDone={() =>
+          finish('Je wachtwoord is ingesteld. Voortaan log je in met je e-mailadres en dit wachtwoord.')
+        }
+        onSkip={() => finish(null)}
+      />
+    );
+  }
 
   return (
     <div className="page">
@@ -2968,6 +3247,7 @@ export default function App() {
         ))}
       </nav>
       <main className="content">
+        {passwordNotice && <p className="alert alert-ok">{passwordNotice}</p>}
         {data.error && <p className="alert alert-error">{data.error}</p>}
         {data.adminMissing && (
           <p className="alert alert-warn">

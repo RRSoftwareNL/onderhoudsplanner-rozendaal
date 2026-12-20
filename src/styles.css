@@ -269,6 +269,8 @@ a {
 }
 
 .linklike {
+  display: block;
+  text-align: left;
   background: none;
   border: none;
   color: var(--green);
