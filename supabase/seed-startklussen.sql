@@ -17,7 +17,7 @@ from (values
   ('Meterstanden opnemen, legionella doorspoelen en temperatuur meten',
    'Hoofdgebouw / meetpunten', 'Installaties', date '2027-01-07', 'hoog',
    null, 'monthly_first_thursday',
-   'Alleen op de 1e donderdag van de maand: gas, elektriciteit, water, legionella doorspoelen én temperatuur meten.'),
+   'Alleen op de 1e donderdag van de maand: gas, elektriciteit, water, warmte (GJ), legionella doorspoelen én temperatuur meten.'),
   ('Dakgoten schoonmaken', 'Dak', 'Bouwkundig', null, 'normaal', 240,
    'semiannual', 'Voorstel: datum en teamleden nog kiezen; schrap wat niet past.'),
   ('Dak en leien controleren', 'Dak', 'Bouwkundig', null, 'hoog', 180,

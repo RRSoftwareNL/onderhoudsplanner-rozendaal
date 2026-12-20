@@ -1271,7 +1271,7 @@ function OverviewTab({ data, session }: { data: PlannerData; session: Session })
       <section className="card">
         <h2>Meteropname</h2>
         <p>
-          Alle opnames (gas, elektriciteit, water, legionella en temperatuur) gebeuren alleen op
+          Alle opnames (gas, elektriciteit, water, warmte, legionella en temperatuur) gebeuren alleen op
           de 1e donderdag van de maand. Eerstvolgende opnamedag:{' '}
           <strong>{formatDateNL(nextDay)}</strong>.
         </p>
@@ -2038,6 +2038,7 @@ const STANDARD_MEASUREMENT_POINTS: { kind: MeterKind; location: string }[] = [
   { kind: 'water', location: 'W-01 · Technische ruimte / meterkast — hoofdmeter water' },
   { kind: 'water', location: 'W-02 · Waterwerken / Bedriegertjes — watermeter (indien aanwezig)' },
   { kind: 'water', location: 'W-03 · Tuin / buitenkranen — watermeter (indien aanwezig)' },
+  { kind: 'warmte', location: 'WM-01 · Technische ruimte / meterkast — warmtemeter (GJ)' },
   { kind: 'legionella', location: 'L-01 · Hoofdgebouw — keuken' },
   { kind: 'legionella', location: 'L-02 · Hoofdgebouw — toiletten' },
   { kind: 'legionella', location: 'L-03 · Hoofdgebouw — douche/kleedruimte' },
@@ -2303,6 +2304,8 @@ function normalizeKind(raw: unknown): MeterKind | null {
   if (v.includes('temperatuur') || v === 'temp' || v.includes('warmwater')) return 'temperatuur';
   if (v.includes('elektr') || v.includes('elektra') || v.includes('stroom') || v.includes('kwh'))
     return 'elektriciteit';
+  if (v.includes('warmte') || v.includes('stadsverwarming') || v === 'gj' || v.endsWith('gj'))
+    return 'warmte';
   if (v.includes('water')) return 'water';
   if (v.includes('gas')) return 'gas';
   return null;
@@ -2343,7 +2346,7 @@ function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPre
     if (!soort) {
       skipped++;
       if (errors.length < 8)
-        errors.push(`Rij ${rowNumber}: soort "${cellText(row[soortCol])}" niet herkend (gebruik gas, elektriciteit, water, legionella of temperatuur).`);
+        errors.push(`Rij ${rowNumber}: soort "${cellText(row[soortCol])}" niet herkend (gebruik gas, elektriciteit, water, warmte, legionella of temperatuur).`);
       return;
     }
     if (!plek) {
@@ -2508,6 +2511,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
         ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', '12', 'rood', 'Meterstand opnemen'],
         ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', '12', 'rood', ''],
         ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', '12', 'rood', ''],
+        ['warmte', 'Technische ruimte — warmtemeter', 'GJ', '', '12', 'rood', 'Stadsverwarming'],
         ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '', '', '5 minuten doorspoelen'],
         ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', '', '', ''],
         ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', '7', 'blauw', ''],
@@ -2536,7 +2540,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
         De vaste opnameplekken van het kasteel: meters, legionella-controleplekken en
         temperatuurplekken. Deze lijst bepaalt de printbare opnamelijst en de keuzelijst bij
         het invoeren van een opname. Staan er nog geen meetpunten in de database, dan gebruikt
-        de planner de standaardlijst van 22 punten.
+        de planner de standaardlijst van 23 punten.
       </p>
       {data.meterPointsMissing && (
         <p className="alert alert-warn">
@@ -2581,7 +2585,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
           Excel-indeling: eerste rij koppen{' '}
           <strong>Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities</strong>{' '}
           (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie, Locatie, Ruimte of
-          Omschrijving heten). Soort: gas, elektriciteit, water, legionella of temperatuur.
+          Omschrijving heten). Soort: gas, elektriciteit, water, warmte, legionella of temperatuur.
         </p>
       )}
       {data.isAdmin && preview && (
@@ -2730,7 +2734,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       {data.meterPoints.length === 0 ? (
         <p className="muted">
           Nog geen meetpunten in de database. Importeer je Excel-lijst of voeg punten handmatig
-          toe; tot die tijd werkt de standaardlijst van 22 punten.
+          toe; tot die tijd werkt de standaardlijst van 23 punten.
         </p>
       ) : (
         kinds.map((k) => {
@@ -2975,6 +2979,7 @@ function MeterstandenImportSection({
         [new Date(2027, 0, 7), 'gas', 'Technische ruimte — hoofdmeter gas', 12400.0, 'm³', 'Rob', ''],
         [new Date(2027, 0, 7), 'elektriciteit', 'Technische ruimte — hoofdmeter totaal', 98765, 'kWh', 'Rob', ''],
         [new Date(2027, 0, 7), 'water', 'Technische ruimte — hoofdmeter water', 456.7, 'm³', 'Rob', ''],
+        [new Date(2027, 0, 7), 'warmte', 'Technische ruimte — warmtemeter', 123.4, 'GJ', 'Rob', ''],
         [new Date(2027, 0, 7), 'legionella', 'Hoofdgebouw — keuken warmwaterkraan', 61.0, '°C', 'Rob', '5 minuten doorgespoeld'],
         [new Date(2027, 0, 7), 'temperatuur', 'Oranjerie — ruimtetemperatuur', 18.5, '°C', 'Rob', ''],
       ];

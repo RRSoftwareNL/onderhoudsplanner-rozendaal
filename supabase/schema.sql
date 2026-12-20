@@ -174,17 +174,17 @@ create table if not exists public.backlog_items (
 -- Meterstanden en metingen. Alles wordt alleen opgenomen op de
 -- 1e donderdag van de maand (de app vult die datum voor en waarschuwt
 -- bij een andere datum, maar blokkeert niet).
---   kind: gas (m3) | elektriciteit (kWh) | water (m3)
+--   kind: gas (m3) | elektriciteit (kWh) | water (m3) | warmte (GJ)
 --         | legionella (doorspoelen ja/nee + watertemperatuur + duur)
 --         | temperatuur (graden C)
--- Bij gas/elektriciteit/water/temperatuur staat de stand of waarde in
+-- Bij gas/elektriciteit/water/warmte/temperatuur staat de stand of waarde in
 -- "value". Bij legionella: flushed (doorgespoeld), flush_minutes en
 -- water_temperature_c.
 -- ----------------------------------------------------------------------------
 create table if not exists public.meter_readings (
   id uuid primary key default gen_random_uuid(),
   kind text not null
-    check (kind in ('gas', 'elektriciteit', 'water', 'legionella', 'temperatuur')),
+    check (kind in ('gas', 'elektriciteit', 'water', 'warmte', 'legionella', 'temperatuur')),
   reading_date date not null,
   location text,
   value numeric,
@@ -208,7 +208,7 @@ create table if not exists public.meter_readings (
 create table if not exists public.meter_points (
   id uuid primary key default gen_random_uuid(),
   soort text not null
-    check (soort in ('gas', 'elektriciteit', 'water', 'legionella', 'temperatuur')),
+    check (soort in ('gas', 'elektriciteit', 'water', 'warmte', 'legionella', 'temperatuur')),
   plek text not null,
   eenheid text,
   norm text,
