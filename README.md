@@ -36,6 +36,21 @@ Gebouwd volgens het vierlagenmodel:
   en soort, met verbruik sinds de vorige stand op dezelfde plek.
   Met **Print opnamelijst** print je een A4-lijst om met pen langs de
   meters en tappunten te lopen, met de vorige stand erbij als die bekend is.
+  Bestaande standen importeer je met **Importeer meterstanden uit Excel**
+  (.xlsx of .csv, eerste werkblad). Drie indelingen worden herkend:
+  **lang** (kolommen Datum, Soort, Plek, Stand, eventueel Eenheid,
+  Opgenomen door en Notities), **breed** (datums in de eerste kolom, per
+  meetpunt een kolom; de soort wordt uit de koptekst afgeleid en is in het
+  voorbeeldscherm per kolom aan te passen) en **maandkolommen**
+  (meetpunten als rijen, maanden zoals `jan-26` als koppen; alleen maand
+  en jaar bekend betekent de 1e donderdag van die maand). Datums mogen
+  Excel-datums, `dd-mm-jjjj`, `dd/mm/jjjj`, `jjjj-mm-dd` of Nederlandse
+  maandnamen zijn; getallen mogen komma of punt hebben. De app toont eerst
+  een voorbeeld met aantal, periode, soorten, overgeslagen rijen/cellen en
+  duplicaten (zelfde soort + plek + datum worden overgeslagen); pas na
+  bevestiging wordt er geïmporteerd. Ontbrekende meetpunten worden
+  automatisch aangemaakt. Met **Voorbeeld-Excel standen** download je een
+  voorbeeld in lang formaat.
 - **Meetpunten**: de vaste opnameplekken (meters, legionella-
   controleplekken, temperatuurplekken) beheer je in het tabblad
   Meterstanden, handmatig of via **Importeer meetpunten uit Excel**

@@ -26,6 +26,11 @@ import {
   type TaskAssignee,
   type TeamMember,
 } from './lib';
+import {
+  parseCsv,
+  parseMeterReadingsImport,
+  type MeterImportPreview,
+} from './meterImport';
 
 type Tab = 'overzicht' | 'planning' | 'meters' | 'team' | 'weekoverzicht';
 
@@ -1123,41 +1128,6 @@ function cellText(raw: unknown): string {
   return String(raw).trim();
 }
 
-/** Eenvoudige CSV-parser: ; of , als scheiding, aanhalingstekens ondersteund. */
-function parseCsv(text: string): string[][] {
-  const firstLine = text.split(/\r?\n/)[0] ?? '';
-  const delimiter = firstLine.includes(';') ? ';' : ',';
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  const src = text.replace(/^﻿/, '');
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (quoted) {
-      if (ch === '"') {
-        if (src[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else quoted = false;
-      } else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === delimiter) {
-      row.push(cell);
-      cell = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && src[i + 1] === '\n') i++;
-      row.push(cell);
-      cell = '';
-      if (row.some((c) => c.trim() !== '')) rows.push(row);
-      row = [];
-    } else cell += ch;
-  }
-  row.push(cell);
-  if (row.some((c) => c.trim() !== '')) rows.push(row);
-  return rows;
-}
-
 function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPreview, 'fileName'> {
   const errors: string[] = [];
   let skipped = 0;
@@ -1579,6 +1549,396 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Bestaande meterstanden importeren uit Excel/CSV (lang, breed of
+// maandkolommen). Altijd eerst een voorbeeld; importeren pas na bevestiging.
+// ---------------------------------------------------------------------------
+function MeterstandenImportSection({
+  data,
+  session,
+}: {
+  data: PlannerData;
+  session: Session;
+}) {
+  const [rows, setRows] = useState<unknown[][] | null>(null);
+  const [fileName, setFileName] = useState('');
+  const [kindOverrides, setKindOverrides] = useState<Record<string, MeterKind | ''>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  const preview: MeterImportPreview | null = useMemo(
+    () =>
+      rows
+        ? parseMeterReadingsImport(rows, {
+            existingReadings: data.readings,
+            existingPoints: data.meterPoints,
+            kindOverrides,
+          })
+        : null,
+    [rows, data.readings, data.meterPoints, kindOverrides],
+  );
+
+  async function onFileChosen(file: File) {
+    setError(null);
+    setOk(null);
+    setRows(null);
+    setKindOverrides({});
+    setBusy(true);
+    try {
+      let parsed: unknown[][];
+      if (/\.csv$/i.test(file.name)) {
+        parsed = parseCsv(await file.text());
+      } else {
+        const { readSheet } = await import('read-excel-file/browser');
+        parsed = (await readSheet(file)) as unknown[][];
+      }
+      setFileName(file.name);
+      setRows(parsed);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Bestand lezen mislukt: ${err.message}. Gebruik een .xlsx- of .csv-bestand.`
+          : 'Bestand lezen mislukt.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!supabase || !rows || !preview || preview.readings.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      // Vlak voor het importeren opnieuw kijken wat er al staat, zodat een
+      // tweede import van hetzelfde bestand niets dubbel toevoegt.
+      const existingReadings: Pick<MeterReading, 'kind' | 'reading_date' | 'location'>[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page, error: err } = await supabase
+          .from('meter_readings')
+          .select('kind, reading_date, location')
+          .range(from, from + 999);
+        if (err) throw err;
+        existingReadings.push(...((page ?? []) as typeof existingReadings));
+        if (!page || page.length < 1000) break;
+      }
+      const pointsResult = await supabase.from('meter_points').select('*');
+      const existingPoints = pointsResult.error
+        ? []
+        : ((pointsResult.data ?? []) as MeterPoint[]);
+      const finalPreview = parseMeterReadingsImport(rows, {
+        existingReadings,
+        existingPoints,
+        kindOverrides,
+      });
+      if (finalPreview.readings.length === 0) {
+        setOk('Niets nieuws te importeren: alle herkende opnames staan al in de planner.');
+        setRows(null);
+        await data.reload();
+        return;
+      }
+
+      let createdPoints = 0;
+      if (!pointsResult.error && finalPreview.newPoints.length > 0) {
+        for (let i = 0; i < finalPreview.newPoints.length; i += 200) {
+          const chunk = finalPreview.newPoints.slice(i, i + 200).map((p) => ({
+            soort: p.soort,
+            plek: p.plek,
+            eenheid: p.eenheid || METER_UNITS[p.soort] || null,
+            actief: true,
+          }));
+          const { error: err } = await supabase
+            .from('meter_points')
+            .upsert(chunk, { onConflict: 'soort,plek', ignoreDuplicates: true });
+          if (err) throw err;
+          createdPoints += chunk.length;
+        }
+      }
+
+      for (let i = 0; i < finalPreview.readings.length; i += 200) {
+        const chunk = finalPreview.readings.slice(i, i + 200).map((r) => ({
+          kind: r.kind,
+          reading_date: r.reading_date,
+          location: r.location,
+          value: r.value,
+          flushed: r.flushed,
+          flush_minutes:
+            r.flush_minutes === null ? null : Math.round(r.flush_minutes),
+          water_temperature_c: r.water_temperature_c,
+          recorded_by: r.recorded_by,
+          notes: r.notes,
+          created_by: session.user.id,
+        }));
+        const { error: err } = await supabase.from('meter_readings').insert(chunk);
+        if (err) throw err;
+      }
+
+      setOk(
+        `Import klaar: ${finalPreview.readings.length} meteropnames toegevoegd` +
+          (finalPreview.duplicates > 0
+            ? `, ${finalPreview.duplicates} duplicaten overgeslagen`
+            : '') +
+          (finalPreview.skipped > 0
+            ? `, ${finalPreview.skipped} rijen/cellen overgeslagen`
+            : '') +
+          (createdPoints > 0
+            ? `, ${createdPoints} nieuwe meetpunten aangemaakt`
+            : '') +
+          '.',
+      );
+      setRows(null);
+      setKindOverrides({});
+      await data.reload();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Importeren mislukt: ${err.message}`
+          : 'Importeren mislukt.',
+      );
+      await data.reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadExample() {
+    setError(null);
+    try {
+      const { default: writeXlsxFile } = await import('write-excel-file/browser');
+      const headers = [
+        'Datum',
+        'Soort',
+        'Plek',
+        'Stand',
+        'Eenheid',
+        'Opgenomen door',
+        'Notities',
+      ];
+      const examples: (string | number | Date)[][] = [
+        [new Date(2026, 11, 3), 'gas', 'Technische ruimte — hoofdmeter gas', 12345.6, 'm³', 'Rob', ''],
+        [new Date(2027, 0, 7), 'gas', 'Technische ruimte — hoofdmeter gas', 12400.0, 'm³', 'Rob', ''],
+        [new Date(2027, 0, 7), 'elektriciteit', 'Technische ruimte — hoofdmeter totaal', 98765, 'kWh', 'Rob', ''],
+        [new Date(2027, 0, 7), 'water', 'Technische ruimte — hoofdmeter water', 456.7, 'm³', 'Rob', ''],
+        [new Date(2027, 0, 7), 'legionella', 'Hoofdgebouw — keuken warmwaterkraan', 61.0, '°C', 'Rob', '5 minuten doorgespoeld'],
+        [new Date(2027, 0, 7), 'temperatuur', 'Oranjerie — ruimtetemperatuur', 18.5, '°C', 'Rob', ''],
+      ];
+      await writeXlsxFile(
+        [
+          headers.map((h) => ({
+            value: h,
+            fontWeight: 'bold' as const,
+            backgroundColor: '#eef3ea',
+          })),
+          ...examples.map((row) =>
+            row.map((cell) =>
+              cell instanceof Date
+                ? { value: cell, type: Date, format: 'dd-mm-yyyy' }
+                : cell,
+            ),
+          ),
+        ],
+        {
+          sheet: 'Meterstanden',
+          columns: [
+            { width: 12 },
+            { width: 16 },
+            { width: 48 },
+            { width: 14 },
+            { width: 10 },
+            { width: 16 },
+            { width: 28 },
+          ],
+        },
+      ).toFile('voorbeeld-meterstanden-kasteel-rozendaal.xlsx');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Voorbeeld downloaden mislukt.');
+    }
+  }
+
+  const kinds = Object.keys(METER_LABELS) as MeterKind[];
+  return (
+    <section className="card">
+      <h2>Bestaande meterstanden importeren</h2>
+      <p className="muted">
+        Staat er al een Excel-bestand waarin maandelijks de standen vanaf de opnamelijst
+        worden ingevoerd? Importeer dat hier in één keer. De planner herkent drie
+        indelingen: <strong>lang</strong> (kolommen Datum, Soort, Plek, Stand),{' '}
+        <strong>breed</strong> (datums in de eerste kolom, per meetpunt een kolom) en{' '}
+        <strong>maandkolommen</strong> (meetpunten als rijen, maanden zoals jan-26 als
+        koppen). Alleen het eerste werkblad wordt gelezen. Je ziet altijd eerst een
+        voorbeeld; er wordt pas geïmporteerd na jouw bevestiging en duplicaten (zelfde
+        soort, plek en datum) worden overgeslagen.
+      </p>
+      <div className="toolbar">
+        <label className="btn btn-primary file-btn">
+          Importeer meterstanden uit Excel
+          <input
+            type="file"
+            accept=".xlsx,.csv"
+            hidden
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void onFileChosen(file);
+            }}
+          />
+        </label>
+        <button type="button" className="btn" onClick={downloadExample}>
+          Voorbeeld-Excel standen
+        </button>
+      </div>
+      {preview && (
+        <div className="import-preview">
+          <h3>Voorbeeld uit {fileName}</h3>
+          <p>
+            Herkende indeling: <strong>{preview.formatLabel}</strong>.{' '}
+            <strong>{preview.recognized}</strong> opnames herkend
+            {preview.period &&
+              ` in de periode ${formatDateNL(preview.period.from)} t/m ${formatDateNL(preview.period.to)}`}
+            ; daarvan zijn <strong>{preview.readings.length}</strong> nieuw
+            {preview.duplicates > 0 &&
+              ` en ${preview.duplicates} duplicaten (worden overgeslagen)`}
+            {preview.skipped > 0 && `; ${preview.skipped} rijen/cellen overgeslagen`}
+            {preview.emptyCells > 0 && `; ${preview.emptyCells} lege cellen`}
+            .
+          </p>
+          {Object.keys(preview.kindCounts).length > 0 && (
+            <p className="muted">
+              Per soort:{' '}
+              {kinds
+                .filter((k) => preview.kindCounts[k])
+                .map((k) => `${METER_LABELS[k]} ${preview.kindCounts[k]}`)
+                .join(' · ')}
+              {preview.newPoints.length > 0 &&
+                (data.meterPointsMissing
+                  ? `. ${preview.newPoints.length} meetpunten zijn nieuw, maar de meetpunten-tabel bestaat nog niet; draai eerst supabase/meetpunten.sql om ze automatisch aan te maken`
+                  : `. ${preview.newPoints.length} nieuwe meetpunten worden automatisch aangemaakt`)}
+              .
+            </p>
+          )}
+          {preview.duplicateExamples.length > 0 && (
+            <p className="muted">
+              Voorbeelden van duplicaten: {preview.duplicateExamples.join('; ')}
+              {preview.duplicates > preview.duplicateExamples.length && '; …'}
+            </p>
+          )}
+          {preview.errors.map((msg) => (
+            <p key={msg} className="alert alert-warn">
+              {msg}
+            </p>
+          ))}
+          {preview.series.length > 0 && (
+            <div className="import-series">
+              <h4>Soort per {preview.format === 'breed' ? 'kolom' : 'rij'}</h4>
+              <p className="muted">
+                Controleer de soort; kolommen/rijen op “Niet importeren” worden
+                overgeslagen.
+              </p>
+              <ul>
+                {preview.series.map((series) => (
+                  <li key={series.key}>
+                    <span>
+                      {series.label}{' '}
+                      <span className="muted">({series.values} waarden)</span>
+                    </span>
+                    <select
+                      value={series.selectedKind}
+                      aria-label={`Soort voor ${series.label}`}
+                      onChange={(e) =>
+                        setKindOverrides((current) => ({
+                          ...current,
+                          [series.key]: e.target.value as MeterKind | '',
+                        }))
+                      }
+                    >
+                      <option value="">Niet importeren</option>
+                      {kinds.map((k) => (
+                        <option key={k} value={k}>
+                          {METER_LABELS[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {preview.readings.length > 0 && (
+            <div className="table-wrap">
+              <table className="preview-table">
+                <thead>
+                  <tr>
+                    <th>Datum</th>
+                    <th>Soort</th>
+                    <th>Plek</th>
+                    <th>Stand / waarde</th>
+                    <th>Opgenomen door</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.readings.slice(0, 10).map((r, index) => (
+                    <tr key={`${r.kind}-${r.location}-${r.reading_date}-${index}`}>
+                      <td>{formatDateNL(r.reading_date)}</td>
+                      <td>{METER_LABELS[r.kind]}</td>
+                      <td>{r.location ?? ''}</td>
+                      <td>
+                        {r.kind === 'legionella'
+                          ? [
+                              r.flushed ? 'doorgespoeld' : 'niet doorgespoeld',
+                              r.water_temperature_c !== null
+                                ? `${formatNumberNL(r.water_temperature_c)} °C`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : `${formatNumberNL(r.value)} ${METER_UNITS[r.kind]}`}
+                      </td>
+                      <td>{r.recorded_by ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {preview.readings.length > 10 && (
+                <p className="muted">
+                  … en nog {preview.readings.length - 10} nieuwe opnames.
+                </p>
+              )}
+            </div>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || preview.readings.length === 0}
+              onClick={confirmImport}
+            >
+              {busy
+                ? 'Bezig…'
+                : `Importeer ${preview.readings.length} meteropnames`}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => {
+                setRows(null);
+                setKindOverrides({});
+              }}
+            >
+              Annuleren
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="alert alert-error">{error}</p>}
+      {ok && <p className="alert alert-ok">{ok}</p>}
+    </section>
+  );
+}
+
 function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
   const [kind, setKind] = useState<MeterKind>('gas');
   const [date, setDate] = useState(lastReadingDay());
@@ -1758,6 +2118,8 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         </p>
         <LatestReadings data={data} />
       </section>
+
+      <MeterstandenImportSection data={data} session={session} />
 
       <MeetpuntenSection data={data} />
 
