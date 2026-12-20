@@ -16,8 +16,9 @@
 -- Wie zich kan aanmelden, bepaal je zelf in het
 -- dashboard onder Authentication -> Providers -> Email: zet
 -- "Allow new users to sign up" uit als alleen uitgenodigde teamleden
--- een account mogen hebben, en nodig teamleden dan uit via
--- Authentication -> Users -> Invite user.
+-- een account mogen hebben. Uitnodigen kan dan altijd vanuit de planner
+-- (tabblad Team, alleen beheerders, via de Edge Function invite-member;
+-- zie README) of via Authentication -> Users -> Invite user.
 -- ============================================================================
 
 create extension if not exists pgcrypto;

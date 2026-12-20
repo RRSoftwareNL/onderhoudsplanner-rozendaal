@@ -17,7 +17,8 @@ Gebouwd volgens het vierlagenmodel:
 
 - **Inloggen** via Supabase Auth (e-mail/wachtwoord). Alleen ingelogde
   teamleden kunnen iets zien of wijzigen. Wie via een uitnodigingslink
-  (Supabase **Invite user**) of een herstellink binnenkomt, krijgt eerst
+  (verstuurd door een beheerder vanuit tabblad **Team**) of een
+  herstellink binnenkomt, krijgt eerst
   het scherm **Kies een wachtwoord** (minimaal 8 tekens, twee keer
   invullen) en gaat daarna de planner in. Op het inlogscherm staat
   **Wachtwoord vergeten?**: daarmee vraag je per e-mail een link aan om
@@ -35,8 +36,8 @@ Gebouwd volgens het vierlagenmodel:
   beheerdersrechten weer afnemen (met bevestiging), zowel op de kaart
   van het teamlid zelf als in de sectie **Beheerders** met alle
   accounts. Dat kan alleen als het teamlid een account heeft met
-  hetzelfde e-mailadres; nodig hem of haar anders eerst uit via
-  Supabase.
+  hetzelfde e-mailadres; nodig hem of haar anders eerst uit met de
+  knop **Stuur uitnodiging** op de kaart van het teamlid.
   De laatste beheerder kan zichzelf niet degraderen. Bestaande
   projecten draaien eenmalig [`supabase/admin.sql`](supabase/admin.sql)
   in de SQL Editor en maken daarna de eerste beheerder aan met
@@ -146,6 +147,22 @@ Gebouwd volgens het vierlagenmodel:
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
   telefoonnummer (klikbare mail-/bellinks). Toevoegen, wijzigen en
   verwijderen kan alleen een beheerder; anderen zien de lijst alleen.
+- **Teamlid uitnodigen**: alleen beheerders zien in tabblad **Team**
+  het formulier **Nodig teamlid uit** (e-mailadres, optioneel naam en
+  rol; met naam komt het teamlid meteen in de teamlijst) en op de
+  kaart van een teamlid zonder account de knop **Stuur uitnodiging**.
+  Het aanmelden hoeft daarvoor nooit open te staan: de Edge Function
+  [`supabase/functions/invite-member/`](supabase/functions/invite-member/index.ts)
+  controleert server-side dat de aanvrager beheerder is
+  (`profiles.is_admin`) en stuurt daarna via de Supabase Auth Admin
+  API (`inviteUserByEmail`) de uitnodiging, met terugkeerlink naar de
+  planner waar het teamlid zelf een wachtwoord kiest. Een
+  niet-beheerder ziet de knoppen niet en kan de functie ook niet via
+  een directe aanroep gebruiken. Eenmalig deployen per Supabase-
+  project (test én live) staat hieronder bij "Teamleden uitnodigen
+  zonder aanmelden open te zetten". Is de functie nog niet
+  gedeployed, dan zegt de planner dat netjes en kun je tijdelijk
+  uitnodigen via Supabase **Authentication → Users → Invite user**.
 - **Week / maand**: kant-en-klare tekst om te kopiëren en door te sturen.
   Het weekoverzicht bevat afgeronde klussen van vorige week en het blok
   meterstanden. Het maandoverzicht heeft een kiesbare maand
@@ -204,7 +221,9 @@ nooit via chat of e-mail.
    app, in `.env` of in Vercel.
 4. Bepaal wie zich mag aanmelden: **Authentication → Providers → Email**.
    Wil je dat alleen uitgenodigde teamleden een account krijgen, zet dan
-   **Allow new users to sign up** uit en nodig teamleden uit via
+   **Allow new users to sign up** uit en nodig teamleden uit vanuit de
+   planner (tabblad **Team**, alleen beheerders; eenmalig de Edge
+   Function `invite-member` deployen, zie hieronder) of via
    **Authentication → Users → Invite user**. Laat je aanmelden open staan,
    dan kan iedereen met de link een account maken en meekijken — voor
    contactgegevens van het team is uitnodigen de veiligere keuze.
@@ -268,8 +287,10 @@ Controleer dat altijd even vóór je pusht.
 
 ### Stap 5 — Team aan boord
 
-1. Nodig de teamleden uit in Supabase (**Authentication → Users → Invite
-   user**) of laat ze zichzelf aanmelden als je dat open hebt laten staan.
+1. Nodig de teamleden uit vanuit de planner (tabblad **Team** →
+   **Nodig teamlid uit**, alleen als beheerder; deploy eerst eenmalig
+   de Edge Function `invite-member`, zie hieronder), of in Supabase
+   (**Authentication → Users → Invite user**).
    Een uitgenodigd teamlid klikt op de link in de e-mail, kiest in de
    planner een wachtwoord en kan daarna voortaan gewoon inloggen.
    Wachtwoord kwijt? Op het inlogscherm staat **Wachtwoord vergeten?**.
@@ -281,6 +302,60 @@ Controleer dat altijd even vóór je pusht.
    op de eerstvolgende 1e donderdag de meterstanden in. Wil je dat
    iemand anders ook teamleden en meetpunten mag beheren, maak die
    persoon dan beheerder in de sectie **Beheerders** in dat tabblad.
+
+## Teamleden uitnodigen zonder aanmelden open te zetten
+
+Bij mutaties in het team hoeft **Allow new users to sign up** nooit
+weer open. Laat het aanmelden dicht staan en nodig nieuwe teamleden
+uit vanuit de planner. Dat kan altijd, ook als zelf aanmelden uit
+staat, omdat de uitnodiging via de Supabase Auth Admin API gaat.
+
+Eenmalig inrichten, eerst in het testproject en daarna in het live
+project:
+
+1. Open in Supabase het project (eerst
+   "testomgeving onderhoud kasteel Rozendaal", later het live project).
+2. Ga naar **Edge Functions → Deploy a new function → Via editor**.
+3. Naam: `invite-member`. Plak de hele code uit
+   [`supabase/functions/invite-member/index.ts`](supabase/functions/invite-member/index.ts)
+   en klik **Deploy**.
+4. Laat bij deze functie **Verify JWT aan** staan. (Bij
+   `notify-new-account` moet hij juist uit, omdat een webhook belt;
+   hier belt een ingelogde beheerder.) De functie controleert daarna
+   zelf ook nog dat de aanvrager beheerder is (`profiles.is_admin`),
+   dus een niet-beheerder kan er ook via een directe aanroep niet bij.
+5. Er zijn geen secrets om in te vullen: `SUPABASE_URL` en
+   `SUPABASE_SERVICE_ROLE_KEY` zet Supabase zelf klaar in de Edge
+   Function-omgeving. De service_role key hoort alleen daar,
+   server-side; zet hem nooit in de browser, in Vercel of in GitHub.
+6. Controleer onder **Authentication → URL Configuration** dat de
+   planner in de Redirect URLs staat (live:
+   `https://onderhoudsplanner-rozendaal.vercel.app/**`; in het
+   testproject de vaste testlink met `/**`). Staat het adres er niet
+   bij, dan valt de uitnodigingslink terug op de Site URL.
+7. Test in de testomgeving: log in als beheerder, ga naar tabblad
+   **Team** en nodig een testadres uit met **Nodig teamlid uit**.
+   Controleer dat de e-mail aankomt (ook spammap; afzender is
+   Supabase) en dat de link het scherm **Kies een wachtwoord** opent.
+   Doe daarna dezelfde stappen in het live project.
+
+Daarna is uitnodigen dagelijks werk voor een beheerder:
+
+- Nieuw teamlid: tabblad **Team** → **Nodig teamlid uit** met
+  e-mailadres en eventueel naam en rol. Met naam komt het teamlid
+  meteen in de teamlijst.
+- Staat iemand al in de teamlijst maar nog zonder account: knop
+  **Stuur uitnodiging** op zijn of haar kaart.
+- Link verlopen of e-mail kwijt: stuur opnieuw een uitnodiging naar
+  hetzelfde adres met het formulier, zolang het account nog niet is
+  bevestigd. Bestaat het account al, dan zegt de planner dat; het
+  teamlid kan dan inloggen of via **Wachtwoord vergeten?** een nieuw
+  wachtwoord kiezen.
+- Vertrekt een teamlid: verwijder hem of haar uit de teamlijst in
+  tabblad **Team** en verwijder of deactiveer daarna het account in
+  Supabase (**Authentication → Users** → gebruiker → verwijderen).
+  Zo kan die persoon niet meer inloggen. Afgeronde klussen en
+  meterstanden blijven in de historie staan.
 
 ## Testomgeving: eerst testen, dan live
 
@@ -321,6 +396,7 @@ supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmal
 supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
+supabase/functions/invite-member/  Edge Function: teamlid uitnodigen (alleen beheerder)
 supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
 .env.example                voorbeeld voor de twee Supabase-waarden
 ```
@@ -336,8 +412,11 @@ supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
   maken; dat kan alleen een bestaande beheerder of direct via SQL in
   het Supabase-dashboard.
 - De `anon` key is bedoeld om in de browser te staan. De
-  `service_role` key omzeilt alle beveiliging en hoort nergens in dit
-  project thuis.
+  `service_role` key omzeilt alle beveiliging en hoort nergens in de
+  browser, in Vercel of in GitHub thuis; alleen de Edge Functions
+  gebruiken hem server-side, waar Supabase hem zelf klaarzet. De
+  uitnodigfunctie `invite-member` controleert vóór gebruik dat de
+  aanvrager beheerder is.
 - Contactgegevens van teamleden staan in de database en zijn alleen
   zichtbaar voor ingelogde teamleden. Deel ze niet buiten het team.
 - Wachtwoorden van teamleden beheert Supabase; niemand hoeft ze te delen.
