@@ -11,7 +11,13 @@ export type Recurrence =
   | 'quarterly'
   | 'semiannual'
   | 'yearly';
-export type MeterKind = 'gas' | 'elektriciteit' | 'water' | 'legionella' | 'temperatuur';
+export type MeterKind =
+  | 'gas'
+  | 'elektriciteit'
+  | 'water'
+  | 'warmte'
+  | 'legionella'
+  | 'temperatuur';
 
 export interface Profile {
   id: string;
@@ -108,6 +114,7 @@ export const METER_LABELS: Record<MeterKind, string> = {
   gas: 'Gas',
   elektriciteit: 'Elektriciteit',
   water: 'Water',
+  warmte: 'Warmte',
   legionella: 'Legionella doorspoelen',
   temperatuur: 'Temperatuur',
 };
@@ -116,6 +123,7 @@ export const METER_UNITS: Record<MeterKind, string> = {
   gas: 'm³',
   elektriciteit: 'kWh',
   water: 'm³',
+  warmte: 'GJ',
   legionella: '',
   temperatuur: '°C',
 };

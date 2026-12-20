@@ -91,8 +91,12 @@ Gebouwd volgens het vierlagenmodel:
   [`supabase/groeilijst.sql`](supabase/groeilijst.sql) in de SQL Editor,
   eerst in het testproject en daarna live (nieuwe installs krijgen de
   tabel al via `schema.sql`).
-- **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), legionella
-  doorspoelen (ja/nee, duur, watertemperatuur) en temperatuur (°C).
+- **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), warmte
+  (GJ), legionella doorspoelen (ja/nee, duur, watertemperatuur) en
+  temperatuur (°C). Bestaande Supabase-projecten draaien eenmalig
+  [`supabase/warmte.sql`](supabase/warmte.sql) om warmte in de database
+  toe te staan (eerst in het testproject, daarna live; nieuwe installs
+  krijgen dit al via `schema.sql`).
   Alles wordt alleen opgenomen op de **1e donderdag van de maand**; de app
   toont de eerstvolgende opnamedag, waarschuwt als de opname van de
   afgelopen 1e donderdag ontbreekt en rekent het verbruik sinds de vorige
@@ -134,14 +138,15 @@ Gebouwd volgens het vierlagenmodel:
   `Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities`
   (alleen Soort en Plek zijn verplicht; kopnamen mogen ook Categorie,
   Locatie, Ruimte of Omschrijving heten, voor het sleutelnummer ook
-  Sleutel of Key, en voor de sleutelkleur ook Kleur). Soort: gas, elektriciteit, water, legionella of
-  temperatuur. De app toont eerst een voorbeeld met herkende en
+  Sleutel of Key, en voor de sleutelkleur ook Kleur). Soort: gas,
+  elektriciteit, water, warmte (ook stadsverwarming of GJ), legionella
+  of temperatuur. De app toont eerst een voorbeeld met herkende en
   overgeslagen rijen; pas na bevestiging wordt er geïmporteerd.
   Bestaande punten (zelfde soort + plek) worden bijgewerkt, nooit
   dubbel toegevoegd. Met **Voorbeeld-Excel** download je een leeg
   voorbeeld met de juiste kolommen. De printbare opnamelijst en de
   keuzelijst bij het invoeren gebruiken de meetpunten uit de database;
-  staan er nog geen in, dan geldt de standaardlijst van 22 punten.
+  staan er nog geen in, dan geldt de standaardlijst van 23 punten.
   Bestaande Supabase-projecten draaien eenmalig
   [`supabase/meetpunten.sql`](supabase/meetpunten.sql) in de SQL Editor
   om de meetpunten-tabel aan te maken (nieuwe installs krijgen hem al

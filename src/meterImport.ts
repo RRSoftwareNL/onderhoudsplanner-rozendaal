@@ -130,6 +130,8 @@ export function inferMeterKind(raw: unknown): MeterKind | null {
   )
     return 'elektriciteit';
   if (v.includes('gas')) return 'gas';
+  if (v.includes('warmte') || v.includes('stadsverwarming') || v === 'gj' || v.endsWith('gj'))
+    return 'warmte';
   if (v.includes('water')) return 'water';
   return null;
 }
@@ -137,6 +139,7 @@ export function inferMeterKind(raw: unknown): MeterKind | null {
 function kindFromUnit(raw: unknown): MeterKind | null {
   const v = normalizeImportHeader(raw);
   if (v === 'kwh') return 'elektriciteit';
+  if (v === 'gj' || v === 'gigajoule') return 'warmte';
   if (v === 'c' || v === 'graden' || v === 'gradencelsius') return 'temperatuur';
   return null;
 }

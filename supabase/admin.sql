@@ -48,7 +48,7 @@ alter table public.profiles
 create table if not exists public.meter_points (
   id uuid primary key default gen_random_uuid(),
   soort text not null
-    check (soort in ('gas', 'elektriciteit', 'water', 'legionella', 'temperatuur')),
+    check (soort in ('gas', 'elektriciteit', 'water', 'warmte', 'legionella', 'temperatuur')),
   plek text not null,
   eenheid text,
   norm text,
