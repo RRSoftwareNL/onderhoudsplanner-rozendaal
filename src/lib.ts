@@ -18,6 +18,7 @@ export interface Profile {
   email: string;
   display_name: string | null;
   is_admin: boolean;
+  created_at?: string | null;
 }
 
 export interface TeamMember {
