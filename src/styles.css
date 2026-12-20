@@ -489,7 +489,7 @@ code {
   cursor: pointer;
 }
 
-/* Privacyverklaring als venster boven de pagina */
+/* Privacy & Cookieverklaring als venster boven de pagina */
 .modal-backdrop {
   position: fixed;
   inset: 0;
