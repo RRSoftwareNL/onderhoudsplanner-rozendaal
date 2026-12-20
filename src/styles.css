@@ -604,6 +604,16 @@ code {
   .print-table th:nth-child(6) { width: 10%; }
   .print-table th:nth-child(7) { width: 11%; }
 
+  /* Groeilijst: 4 kolommen, ruime schrijfregels */
+  .print-table-backlog th:nth-child(1) { width: 38%; }
+  .print-table-backlog th:nth-child(2) { width: 20%; }
+  .print-table-backlog th:nth-child(3) { width: 12%; }
+  .print-table-backlog th:nth-child(4) { width: 30%; }
+
+  .print-table-backlog tbody tr {
+    height: 36px;
+  }
+
   .print-table tbody tr {
     height: 30px;
     break-inside: avoid;

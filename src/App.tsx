@@ -24,6 +24,8 @@ import {
   parseNumberInput,
   toISODate,
   todayISO,
+  type BacklogItem,
+  type BacklogStatus,
   type MeterKind,
   type MeterPoint,
   type MeterReading,
@@ -48,11 +50,12 @@ export const isTestEnvironment =
   import.meta.env.VITE_APP_ENV === 'test' ||
   (typeof window !== 'undefined' && window.location.hostname !== LIVE_HOSTNAME);
 
-type Tab = 'overzicht' | 'planning' | 'meters' | 'team' | 'weekoverzicht';
+type Tab = 'overzicht' | 'planning' | 'groeilijst' | 'meters' | 'team' | 'weekoverzicht';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overzicht', label: 'Overzicht' },
   { id: 'planning', label: 'Planning' },
+  { id: 'groeilijst', label: 'Groeilijst' },
   { id: 'meters', label: 'Meterstanden' },
   { id: 'team', label: 'Team' },
   { id: 'weekoverzicht', label: 'Week / maand' },
@@ -542,6 +545,8 @@ interface PlannerData {
   readings: MeterReading[];
   meterPoints: MeterPoint[];
   meterPointsMissing: boolean;
+  backlog: BacklogItem[];
+  backlogMissing: boolean;
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -556,12 +561,14 @@ function usePlannerData(session: Session | null): PlannerData {
   const [readings, setReadings] = useState<MeterReading[]>([]);
   const [meterPoints, setMeterPoints] = useState<MeterPoint[]>([]);
   const [meterPointsMissing, setMeterPointsMissing] = useState(false);
+  const [backlog, setBacklog] = useState<BacklogItem[]>([]);
+  const [backlogMissing, setBacklogMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     if (!supabase) return;
-    const [prof, m, t, a, r, mp] = await Promise.all([
+    const [prof, m, t, a, r, mp, bl] = await Promise.all([
       supabase
         .from('profiles')
         .select('id, email, display_name, is_admin, created_at')
@@ -575,6 +582,10 @@ function usePlannerData(session: Session | null): PlannerData {
         .order('reading_date', { ascending: false })
         .order('created_at', { ascending: false }),
       supabase.from('meter_points').select('*').order('soort').order('plek'),
+      supabase
+        .from('backlog_items')
+        .select('*')
+        .order('created_at', { ascending: false }),
     ]);
     // Ontbreekt de is_admin-kolom nog (admin.sql niet gedraaid), dan
     // blijft de planner werken, maar kan niemand teamleden of meetpunten
@@ -610,6 +621,10 @@ function usePlannerData(session: Session | null): PlannerData {
       // dan blijft de rest van de planner gewoon werken met de standaardlijst.
       setMeterPointsMissing(Boolean(mp.error));
       setMeterPoints(mp.error ? [] : ((mp.data ?? []) as MeterPoint[]));
+      // Ontbreekt de groeilijst-tabel nog (groeilijst.sql niet gedraaid),
+      // dan blijft de rest van de planner gewoon werken.
+      setBacklogMissing(Boolean(bl.error));
+      setBacklog(bl.error ? [] : ((bl.data ?? []) as BacklogItem[]));
     }
     setLoading(false);
   }, []);
@@ -623,6 +638,14 @@ function usePlannerData(session: Session | null): PlannerData {
     const profilesChannel = supabase
       .channel('rozendaal-profielen')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () =>
+        void reload(),
+      )
+      .subscribe();
+    // Groeilijst apart: zolang groeilijst.sql nog niet is gedraaid zit
+    // backlog_items nog niet in de realtime-publicatie.
+    const backlogChannel = supabase
+      .channel('rozendaal-groeilijst')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'backlog_items' }, () =>
         void reload(),
       )
       .subscribe();
@@ -645,6 +668,7 @@ function usePlannerData(session: Session | null): PlannerData {
     return () => {
       void supabase?.removeChannel(channel);
       void supabase?.removeChannel(profilesChannel);
+      void supabase?.removeChannel(backlogChannel);
     };
   }, [session, reload]);
 
@@ -661,6 +685,8 @@ function usePlannerData(session: Session | null): PlannerData {
     readings,
     meterPoints,
     meterPointsMissing,
+    backlog,
+    backlogMissing,
     loading,
     error,
     reload,
@@ -1219,6 +1245,581 @@ function PlanningTab({ data, session }: { data: PlannerData; session: Session })
         filtered.map((t) => <TaskCard key={t.id} task={t} data={data} session={session} />)
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Groeilijst: aan te pakken klussen zonder datum, later in te plannen.
+// Iedereen met een account kan toevoegen en bewerken; verwijderen kan
+// alleen een beheerder of degene die de klus heeft toegevoegd (dat dwingt
+// de database ook af, zie supabase/groeilijst.sql).
+// ---------------------------------------------------------------------------
+interface BacklogFormState {
+  title: string;
+  location: string;
+  category: string;
+  priority: Priority;
+  duration: string;
+  notes: string;
+}
+
+const emptyBacklogForm: BacklogFormState = {
+  title: '',
+  location: '',
+  category: 'Algemeen',
+  priority: 'normaal',
+  duration: '',
+  notes: '',
+};
+
+const BACKLOG_STATUS_LABELS: Record<BacklogStatus, string> = {
+  open: 'Open',
+  ingepland: 'Ingepland',
+  afgerond: 'Afgerond',
+};
+
+const PRIORITY_ORDER: Record<Priority, number> = { hoog: 0, normaal: 1, laag: 2 };
+const PRIORITY_LABELS: Record<Priority, string> = {
+  hoog: 'Hoog',
+  normaal: 'Normaal',
+  laag: 'Laag',
+};
+
+function backlogPayload(form: BacklogFormState) {
+  return {
+    title: form.title.trim(),
+    location: form.location.trim() || null,
+    category: form.category || null,
+    priority: form.priority,
+    duration_minutes: form.duration ? Number(form.duration) : null,
+    notes: form.notes.trim() || null,
+  };
+}
+
+function sortBacklog(items: BacklogItem[], sort: 'prioriteit' | 'datum'): BacklogItem[] {
+  return [...items].sort((a, b) => {
+    if (sort === 'prioriteit') {
+      const byPriority = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+      if (byPriority !== 0) return byPriority;
+    }
+    // Nieuwste bovenaan bij gelijke prioriteit; bij sorteren op datum is
+    // dit de hele volgorde.
+    return b.created_at.localeCompare(a.created_at);
+  });
+}
+
+function BacklogForm({
+  initial,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: {
+  initial: BacklogFormState;
+  submitLabel: string;
+  onSubmit: (form: BacklogFormState) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState<BacklogFormState>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit(form);
+    } catch (err) {
+      setError(friendlyError(err, 'Opslaan mislukt.'));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="form">
+      <label>
+        Klus *
+        <input
+          required
+          value={form.title}
+          onChange={(e) => setForm({ ...form, title: e.target.value })}
+          placeholder="Bijv. Losse dakpan boven de oranjerie vervangen"
+        />
+      </label>
+      <div className="grid-2">
+        <label>
+          Plek in/om het kasteel
+          <input
+            value={form.location}
+            onChange={(e) => setForm({ ...form, location: e.target.value })}
+            placeholder="Bijv. Oranjerie"
+          />
+        </label>
+        <label>
+          Categorie
+          <select
+            value={form.category}
+            onChange={(e) => setForm({ ...form, category: e.target.value })}
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Prioriteit
+          <select
+            value={form.priority}
+            onChange={(e) => setForm({ ...form, priority: e.target.value as Priority })}
+          >
+            <option value="laag">Laag</option>
+            <option value="normaal">Normaal</option>
+            <option value="hoog">Hoog</option>
+          </select>
+        </label>
+        <label>
+          Geschatte duur (minuten)
+          <input
+            type="number"
+            min={1}
+            value={form.duration}
+            onChange={(e) => setForm({ ...form, duration: e.target.value })}
+            placeholder="60"
+          />
+        </label>
+      </div>
+      <label>
+        Notities
+        <textarea
+          rows={3}
+          value={form.notes}
+          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+          placeholder="Wat is er gezien, wat is er nodig aan materiaal of gereedschap?"
+        />
+      </label>
+      {error && <p className="alert alert-error">{error}</p>}
+      <div className="row">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Bezig…' : submitLabel}
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          Annuleren
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function BacklogCard({
+  item,
+  data,
+  session,
+}: {
+  item: BacklogItem;
+  data: PlannerData;
+  session: Session;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const canRemove = data.isAdmin || item.created_by === session.user.id;
+  const plannedTask = item.planned_task_id
+    ? data.tasks.find((t) => t.id === item.planned_task_id)
+    : undefined;
+
+  async function setStatus(status: BacklogStatus) {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase
+      .from('backlog_items')
+      .update({ status })
+      .eq('id', item.id);
+    if (error) window.alert(friendlyError(error, 'Bijwerken mislukt.'));
+    await data.reload();
+    setBusy(false);
+  }
+
+  async function remove() {
+    if (!supabase) return;
+    if (!window.confirm(`Klus "${item.title}" van de groeilijst verwijderen?`)) return;
+    const { error } = await supabase.from('backlog_items').delete().eq('id', item.id);
+    if (error) window.alert(friendlyError(error, 'Verwijderen mislukt.'));
+    await data.reload();
+  }
+
+  if (editing) {
+    return (
+      <article className="card task">
+        <BacklogForm
+          submitLabel="Wijzigingen opslaan"
+          initial={{
+            title: item.title,
+            location: item.location ?? '',
+            category: item.category ?? 'Algemeen',
+            priority: item.priority,
+            duration: item.duration_minutes ? String(item.duration_minutes) : '',
+            notes: item.notes ?? '',
+          }}
+          onCancel={() => setEditing(false)}
+          onSubmit={async (form) => {
+            if (!supabase) return;
+            const { error } = await supabase
+              .from('backlog_items')
+              .update(backlogPayload(form))
+              .eq('id', item.id);
+            if (error) throw error;
+            setEditing(false);
+            await data.reload();
+          }}
+        />
+      </article>
+    );
+  }
+
+  if (scheduling) {
+    return (
+      <article className="card task">
+        <h3>Inplannen: {item.title}</h3>
+        <p className="muted">
+          Kies een datum en wie het doet. De gegevens van de groeilijst staan al ingevuld;
+          daarna verdwijnt de klus uit de open groeilijst en staat hij in de Planning.
+        </p>
+        <TaskForm
+          data={data}
+          submitLabel="Inplannen"
+          initial={{
+            title: item.title,
+            location: item.location ?? '',
+            category: item.category ?? 'Algemeen',
+            due_date: todayISO(),
+            priority: item.priority,
+            duration: item.duration_minutes ? String(item.duration_minutes) : '',
+            recurrence: 'none',
+            notes: item.notes ?? '',
+            memberIds: [],
+          }}
+          onCancel={() => setScheduling(false)}
+          onSubmit={async (form) => {
+            if (!supabase) return;
+            const { data: created, error } = await supabase
+              .from('tasks')
+              .insert({ ...taskPayload(form), status: 'open', created_by: session.user.id })
+              .select('id')
+              .single();
+            if (error) throw error;
+            try {
+              await saveAssignees(created.id as string, form.memberIds);
+              const { error: updateError } = await supabase
+                .from('backlog_items')
+                .update({ status: 'ingepland', planned_task_id: created.id as string })
+                .eq('id', item.id);
+              if (updateError) throw updateError;
+            } catch (err) {
+              // Niets half achterlaten: de net gemaakte taak weer weghalen.
+              await supabase.from('tasks').delete().eq('id', created.id as string);
+              throw err;
+            }
+            setScheduling(false);
+            await data.reload();
+          }}
+        />
+      </article>
+    );
+  }
+
+  return (
+    <article className={`card task ${item.status !== 'open' ? 'task-done' : ''}`}>
+      <div className="task-head">
+        <h3>{item.title}</h3>
+        <span
+          className={`badge ${
+            item.status === 'open'
+              ? 'badge-soon'
+              : item.status === 'ingepland'
+                ? 'badge-today'
+                : 'badge-done'
+          }`}
+        >
+          {BACKLOG_STATUS_LABELS[item.status]}
+        </span>
+        {item.priority === 'hoog' && item.status === 'open' && (
+          <span className="badge badge-late">Hoge prioriteit</span>
+        )}
+      </div>
+      <p className="muted">
+        {item.location ? `${item.location} · ` : ''}
+        {item.category ? `${item.category} · ` : ''}
+        Prioriteit {PRIORITY_LABELS[item.priority].toLowerCase()}
+        {item.duration_minutes ? ` · ±${item.duration_minutes} min` : ''}
+        {' · toegevoegd '}
+        {new Date(item.created_at).toLocaleDateString('nl-NL', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })}
+        {item.created_by_name ? ` door ${item.created_by_name}` : ''}
+      </p>
+      {item.notes && <p className="muted">{item.notes}</p>}
+      {item.status === 'ingepland' && (
+        <p className="muted">
+          {plannedTask
+            ? `Ingepland op ${formatDateNL(plannedTask.due_date)} — zie tabblad Planning.`
+            : 'Ingepland — zie tabblad Planning.'}
+        </p>
+      )}
+      <div className="row">
+        {item.status === 'open' && (
+          <>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => setScheduling(true)}
+            >
+              Inplannen
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void setStatus('afgerond')}
+            >
+              ✓ Afgerond
+            </button>
+          </>
+        )}
+        {item.status === 'afgerond' && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void setStatus('open')}
+          >
+            Weer openen
+          </button>
+        )}
+        <button type="button" className="btn" onClick={() => setEditing(true)}>
+          Bewerken
+        </button>
+        {canRemove ? (
+          <button type="button" className="btn btn-danger" onClick={remove}>
+            Verwijderen
+          </button>
+        ) : (
+          <span className="muted">
+            Verwijderen kan alleen een beheerder of {item.created_by_name ?? 'de toevoeger'}.
+          </span>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function PrintBacklogList({ items }: { items: BacklogItem[] }) {
+  const open = sortBacklog(
+    items.filter((item) => item.status === 'open'),
+    'prioriteit',
+  );
+  const emptyRows = Math.max(8, 18 - open.length);
+  return (
+    <section className="print-sheet" aria-hidden="true">
+      <div className="print-header">
+        <img
+          className="print-logo"
+          src="/logo-geldersch-landschap-kasteelen.png"
+          alt="Geldersch Landschap & Kasteelen"
+          width={222}
+          height={120}
+        />
+        <div>
+          <h1>Groeilijst Kasteel Rozendaal</h1>
+          <p>
+            Datum: <strong>{formatDateNL(todayISO())}</strong>
+            <span className="print-recorded-by">Genoteerd door: ________________________</span>
+          </p>
+          <p className="print-subtitle">
+            Aan te pakken klussen die nog ingepland moeten worden, gesorteerd op prioriteit.
+            Nieuwe klussen onderaan bijschrijven en daarna in de planner zetten (tabblad
+            Groeilijst).
+          </p>
+        </div>
+      </div>
+      <table className="print-table print-table-backlog">
+        <thead>
+          <tr>
+            <th>Klus</th>
+            <th>Plek</th>
+            <th>Prioriteit</th>
+            <th>Notities</th>
+          </tr>
+        </thead>
+        <tbody>
+          {open.map((item) => (
+            <tr key={item.id}>
+              <td>
+                ☐ {item.title}
+                {item.category ? (
+                  <>
+                    <br />
+                    <small>{item.category}</small>
+                  </>
+                ) : null}
+              </td>
+              <td>{item.location ?? '—'}</td>
+              <td className="print-unit">{PRIORITY_LABELS[item.priority]}</td>
+              <td>{item.notes ?? ''}</td>
+            </tr>
+          ))}
+          {Array.from({ length: emptyRows }, (_, i) => (
+            <tr key={`leeg-${i}`}>
+              <td>☐</td>
+              <td />
+              <td />
+              <td />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="print-footer">
+        Klaar of ingepland? Streep de klus door en werk de groeilijst in de planner bij, zodat
+        iedereen dezelfde lijst ziet.
+      </p>
+    </section>
+  );
+}
+
+function BacklogTab({ data, session }: { data: PlannerData; session: Session }) {
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'open' | 'alle' | BacklogStatus>('open');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [sort, setSort] = useState<'prioriteit' | 'datum'>('prioriteit');
+
+  const openCount = data.backlog.filter((item) => item.status === 'open').length;
+  const filtered = sortBacklog(
+    data.backlog.filter((item) => {
+      if (statusFilter !== 'alle' && item.status !== statusFilter) return false;
+      if (categoryFilter && item.category !== categoryFilter) return false;
+      const haystack =
+        `${item.title} ${item.location ?? ''} ${item.category ?? ''} ${item.notes ?? ''}`.toLowerCase();
+      return haystack.includes(search.trim().toLowerCase());
+    }),
+    sort,
+  );
+
+  return (
+    <>
+      <div className="screen-only">
+        <section className="card">
+          <h2>Groeilijst</h2>
+          <p className="muted">
+            Aan te pakken klussen die nog geen datum hebben. Zet ze hier neer zodra je iets
+            ziet; inplannen met datum en teamleden kan later met de knop <strong>Inplannen</strong>.
+            Er staan nu {openCount} open {openCount === 1 ? 'klus' : 'klussen'} op de lijst.
+            Print de lijst om mee te nemen of op te hangen, met lege regels om nieuwe klussen
+            bij te schrijven.
+          </p>
+          {data.backlogMissing && (
+            <p className="alert alert-warn">
+              De groeilijst-tabel bestaat nog niet in Supabase. Draai eenmalig{' '}
+              <code>supabase/groeilijst.sql</code> in de SQL Editor van dit project (eerst in
+              de testomgeving, daarna live). Tot die tijd kan er niets op de groeilijst worden
+              gezet; de rest van de planner werkt gewoon.
+            </p>
+          )}
+        </section>
+
+        <div className="toolbar">
+          <input
+            type="search"
+            placeholder="Zoeken op klus, plek of categorie…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+            aria-label="Status"
+          >
+            <option value="open">Open</option>
+            <option value="ingepland">Ingepland</option>
+            <option value="afgerond">Afgerond</option>
+            <option value="alle">Alles</option>
+          </select>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Categorie"
+          >
+            <option value="">Alle categorieën</option>
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as typeof sort)}
+            aria-label="Sorteren"
+          >
+            <option value="prioriteit">Sorteren: prioriteit</option>
+            <option value="datum">Sorteren: datum toegevoegd</option>
+          </select>
+          <button type="button" className="btn" onClick={() => window.print()}>
+            Print groeilijst
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={data.backlogMissing}
+            onClick={() => setAdding(!adding)}
+          >
+            {adding ? 'Sluiten' : '+ Klus op groeilijst'}
+          </button>
+        </div>
+
+        {adding && (
+          <section className="card">
+            <h2>Klus op de groeilijst zetten</h2>
+            <BacklogForm
+              initial={emptyBacklogForm}
+              submitLabel="Op groeilijst zetten"
+              onCancel={() => setAdding(false)}
+              onSubmit={async (form) => {
+                if (!supabase) return;
+                const profile = data.profiles.find((p) => p.id === session.user.id);
+                const { error } = await supabase.from('backlog_items').insert({
+                  ...backlogPayload(form),
+                  status: 'open',
+                  created_by: session.user.id,
+                  created_by_name:
+                    profile?.display_name ?? session.user.email ?? null,
+                });
+                if (error) throw error;
+                setAdding(false);
+                await data.reload();
+              }}
+            />
+          </section>
+        )}
+
+        {filtered.length === 0 ? (
+          <p className="muted">
+            {data.backlog.length === 0
+              ? 'De groeilijst is nog leeg. Zie je iets dat aangepakt moet worden, zet het hier neer.'
+              : 'Geen klussen gevonden met deze filters.'}
+          </p>
+        ) : (
+          filtered.map((item) => (
+            <BacklogCard key={item.id} item={item} data={data} session={session} />
+          ))
+        )}
+      </div>
+      <PrintBacklogList items={data.backlog} />
+    </>
   );
 }
 
@@ -3610,7 +4211,9 @@ export default function App() {
           const newCount =
             t.id === 'team' && data.isAdmin
               ? profilesNeedingAttention(data, session).length
-              : 0;
+              : t.id === 'groeilijst'
+                ? data.backlog.filter((item) => item.status === 'open').length
+                : 0;
           return (
             <button
               key={t.id}
@@ -3619,7 +4222,11 @@ export default function App() {
               onClick={() => setTab(t.id)}
             >
               {t.label}
-              {newCount > 0 && <span className="badge badge-new tab-badge">{newCount}</span>}
+              {newCount > 0 && (
+                <span className={`badge tab-badge ${t.id === 'team' ? 'badge-new' : 'badge-plain'}`}>
+                  {newCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -3641,6 +4248,7 @@ export default function App() {
           <>
             {tab === 'overzicht' && <OverviewTab data={data} session={session} />}
             {tab === 'planning' && <PlanningTab data={data} session={session} />}
+            {tab === 'groeilijst' && <BacklogTab data={data} session={session} />}
             {tab === 'meters' && <MetersTab data={data} session={session} />}
             {tab === 'team' && <TeamTab data={data} session={session} />}
             {tab === 'weekoverzicht' && <WeekTab data={data} />}

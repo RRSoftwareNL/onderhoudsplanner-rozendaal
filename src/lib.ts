@@ -50,6 +50,24 @@ export interface TaskAssignee {
   team_member_id: string;
 }
 
+export type BacklogStatus = 'open' | 'ingepland' | 'afgerond';
+
+/** Klus op de groeilijst: nog geen datum, later in te plannen. */
+export interface BacklogItem {
+  id: string;
+  title: string;
+  location: string | null;
+  category: string | null;
+  priority: Priority;
+  duration_minutes: number | null;
+  notes: string | null;
+  status: BacklogStatus;
+  planned_task_id: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
 export interface MeterPoint {
   id: string;
   soort: MeterKind;
