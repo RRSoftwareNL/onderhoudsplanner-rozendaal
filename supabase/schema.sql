@@ -9,8 +9,9 @@
 -- Beveiligingsmodel: alleen ingelogde gebruikers (Supabase Auth,
 -- e-mail/wachtwoord) kunnen iets lezen of schrijven. Wie niet is
 -- ingelogd, ziet niets. Teamleden en meetpunten wijzigen kan alleen een
--- beheerder (profiles.is_admin); werkzaamheden en meterstanden blijven
--- voor alle ingelogden bewerkbaar. Bestaande projecten: draai eenmalig
+-- beheerder (profiles.is_admin); werkzaamheden, meterstanden en de
+-- groeilijst blijven voor alle ingelogden bewerkbaar (groeilijst
+-- verwijderen: alleen beheerder of toevoeger). Bestaande projecten: draai eenmalig
 -- supabase/admin.sql en maak jezelf daarna beheerder (zie dat bestand).
 -- Wie zich kan aanmelden, bepaal je zelf in het
 -- dashboard onder Authentication -> Providers -> Email: zet
@@ -140,6 +141,34 @@ create table if not exists public.task_assignees (
   primary key (task_id, team_member_id)
 );
 
+
+-- ----------------------------------------------------------------------------
+-- Groeilijst: aan te pakken klussen zonder datum, later in te plannen.
+-- Inplannen maakt er in de app een echte werkzaamheid van; het item wordt
+-- dan "ingepland" met een koppeling naar die werkzaamheid.
+--   priority: laag | normaal | hoog
+--   status:   open | ingepland | afgerond
+-- Bestaande projecten: draai supabase/groeilijst.sql eenmalig apart
+-- (in test én live).
+-- ----------------------------------------------------------------------------
+create table if not exists public.backlog_items (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  location text,
+  category text,
+  priority text not null default 'normaal'
+    check (priority in ('laag', 'normaal', 'hoog')),
+  duration_minutes integer check (duration_minutes is null or duration_minutes > 0),
+  notes text,
+  status text not null default 'open'
+    check (status in ('open', 'ingepland', 'afgerond')),
+  planned_task_id uuid references public.tasks (id) on delete set null,
+  created_by uuid references auth.users (id) on delete set null,
+  created_by_name text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- ----------------------------------------------------------------------------
 -- Meterstanden en metingen. Alles wordt alleen opgenomen op de
 -- 1e donderdag van de maand (de app vult die datum voor en waarschuwt
@@ -202,6 +231,10 @@ create index if not exists tasks_due_date_idx on public.tasks (due_date);
 create index if not exists tasks_status_idx on public.tasks (status);
 create index if not exists task_assignees_member_idx
   on public.task_assignees (team_member_id);
+create index if not exists backlog_items_status_idx
+  on public.backlog_items (status);
+create index if not exists backlog_items_created_at_idx
+  on public.backlog_items (created_at desc);
 create index if not exists meter_readings_kind_date_idx
   on public.meter_readings (kind, reading_date desc);
 
@@ -237,6 +270,30 @@ drop trigger if exists meter_readings_updated_at on public.meter_readings;
 create trigger meter_readings_updated_at
   before update on public.meter_readings
   for each row execute function public.set_updated_at();
+
+drop trigger if exists backlog_items_updated_at on public.backlog_items;
+create trigger backlog_items_updated_at
+  before update on public.backlog_items
+  for each row execute function public.set_updated_at();
+
+-- Wie de klus toevoegde (en wanneer) blijft staan, ook als iemand anders
+-- het item bewerkt. Zo blijft de verwijderregel eerlijk.
+create or replace function public.protect_backlog_creator()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.created_by = old.created_by;
+  new.created_by_name = old.created_by_name;
+  new.created_at = old.created_at;
+  return new;
+end;
+$$;
+
+drop trigger if exists backlog_items_protect_creator on public.backlog_items;
+create trigger backlog_items_protect_creator
+  before update on public.backlog_items
+  for each row execute function public.protect_backlog_creator();
 
 -- ----------------------------------------------------------------------------
 -- Profiel automatisch aanmaken als iemand zich aanmeldt
@@ -277,6 +334,7 @@ alter table public.tasks enable row level security;
 alter table public.task_assignees enable row level security;
 alter table public.meter_readings enable row level security;
 alter table public.meter_points enable row level security;
+alter table public.backlog_items enable row level security;
 
 drop policy if exists "profiles: ingelogd lezen" on public.profiles;
 create policy "profiles: ingelogd lezen"
@@ -365,6 +423,32 @@ create policy "meter_points: beheerder verwijderen"
   to authenticated
   using (public.is_admin());
 
+
+drop policy if exists "backlog_items: ingelogd lezen" on public.backlog_items;
+create policy "backlog_items: ingelogd lezen"
+  on public.backlog_items for select
+  to authenticated
+  using (true);
+
+drop policy if exists "backlog_items: ingelogd toevoegen" on public.backlog_items;
+create policy "backlog_items: ingelogd toevoegen"
+  on public.backlog_items for insert
+  to authenticated
+  with check (created_by = auth.uid());
+
+drop policy if exists "backlog_items: ingelogd wijzigen" on public.backlog_items;
+create policy "backlog_items: ingelogd wijzigen"
+  on public.backlog_items for update
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "backlog_items: beheerder of toevoeger verwijderen" on public.backlog_items;
+create policy "backlog_items: beheerder of toevoeger verwijderen"
+  on public.backlog_items for delete
+  to authenticated
+  using (public.is_admin() or created_by = auth.uid());
+
 -- ----------------------------------------------------------------------------
 -- Realtime: wijzigingen in werkzaamheden en meterstanden meteen zichtbaar
 -- bij iedereen die de app open heeft, zonder verversen.
@@ -417,6 +501,14 @@ begin
       and schemaname = 'public' and tablename = 'task_assignees'
   ) then
     alter publication supabase_realtime add table public.task_assignees;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public' and tablename = 'backlog_items'
+  ) then
+    alter publication supabase_realtime add table public.backlog_items;
   end if;
 end;
 $$;

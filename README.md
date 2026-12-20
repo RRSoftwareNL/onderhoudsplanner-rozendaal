@@ -75,6 +75,21 @@ Gebouwd volgens het vierlagenmodel:
   notities en **meerdere personen per klus**. Afronden met één tik;
   een terugkerende klus wordt automatisch opnieuw ingepland met dezelfde
   groep. Zoeken en filteren op status en teamlid.
+- **Groeilijst**: aan te pakken klussen zonder datum, om later in te
+  plannen. Iedereen met een account kan klussen toevoegen en bewerken
+  (titel, plek, categorie, prioriteit, geschatte duur, notities; wie het
+  toevoegde en wanneer staat erbij); verwijderen kan alleen een beheerder
+  of de toevoeger zelf. Zoeken, filteren op status/categorie en sorteren
+  op prioriteit of datum toegevoegd. Met **Inplannen** maak je er een
+  echte werkzaamheid van (datum en teamleden kiezen, gegevens worden
+  overgenomen); het item wordt dan als ingepland gemarkeerd met een
+  koppeling naar die werkzaamheid. Met **Print groeilijst** print je een
+  A4-lijst (logo links, open klussen gesorteerd op prioriteit, kolommen
+  klus/plek/prioriteit/notities en lege regels om met pen bij te
+  schrijven). Bestaande Supabase-projecten draaien eenmalig
+  [`supabase/groeilijst.sql`](supabase/groeilijst.sql) in de SQL Editor,
+  eerst in het testproject en daarna live (nieuwe installs krijgen de
+  tabel al via `schema.sql`).
 - **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), legionella
   doorspoelen (ja/nee, duur, watertemperatuur) en temperatuur (°C).
   Alles wordt alleen opgenomen op de **1e donderdag van de maand**; de app
@@ -156,7 +171,8 @@ nooit via chat of e-mail.
 2. Open in het dashboard de **SQL Editor** → **New query**, plak de hele
    inhoud van [`supabase/schema.sql`](supabase/schema.sql) en klik op
    **Run**. Daarmee staan de tabellen (`profiles`, `team_members`,
-   `tasks`, `task_assignees`, `meter_readings`, `meter_points`), de beveiliging
+   `tasks`, `task_assignees`, `backlog_items`, `meter_readings`,
+   `meter_points`), de beveiliging
    (Row Level Security: alleen ingelogde teamleden) en realtime klaar.
    Het script is veilig om nog een keer te draaien.
    Maak daarna jezelf beheerder: maak eerst je account aan in de app,
@@ -286,7 +302,7 @@ niet aan. Een eigen domeinnaam is het enige dat geld kan kosten.
 ```
 index.html                  startpagina, PWA-manifest-koppeling
 public/                     logo, kasteelfoto, manifest.webmanifest
-src/App.tsx                 alle schermen (overzicht, planning, meters, team, weekoverzicht)
+src/App.tsx                 alle schermen (overzicht, planning, groeilijst, meters, team, week/maand)
 src/lib.ts                  types en datumhulpen (o.a. 1e donderdag)
 src/supabase.ts             Supabase-koppeling uit .env
 src/styles.css              opmaak (logo links, kasteelfoto in de kop)
@@ -294,6 +310,7 @@ supabase/schema.sql         tabellen + Row Level Security + realtime
 supabase/admin.sql          beheerders voor bestaande projecten (eenmalig)
 supabase/meetpunten.sql     meetpunten-tabel voor bestaande projecten
 supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmalig)
+supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
 supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
@@ -304,9 +321,10 @@ supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
 
 - De database is direct vanuit de browser bereikbaar; de Row Level
   Security-regels in `supabase/schema.sql` zijn de echte beveiliging:
-  alleen ingelogde gebruikers kunnen lezen en schrijven, en teamleden
+  alleen ingelogde gebruikers kunnen lezen en schrijven, teamleden
   en meetpunten wijzigen kan alleen een beheerder
-  (`profiles.is_admin`). Niemand kan zichzelf vanuit de app beheerder
+  (`profiles.is_admin`), en een groeilijst-klus verwijderen kan alleen
+  een beheerder of de toevoeger zelf. Niemand kan zichzelf vanuit de app beheerder
   maken; dat kan alleen een bestaande beheerder of direct via SQL in
   het Supabase-dashboard.
 - De `anon` key is bedoeld om in de browser te staan. De
