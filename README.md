@@ -285,3 +285,5 @@ supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
 - Contactgegevens van teamleden staan in de database en zijn alleen
   zichtbaar voor ingelogde teamleden. Deel ze niet buiten het team.
 - Wachtwoorden van teamleden beheert Supabase; niemand hoeft ze te delen.
+
+> Test-branch: de vaste testlink is https://onderhoudsplanner-rozendaal-git-test-onderhoud-rozendaal.vercel.app/ (alleen op deze branch).
