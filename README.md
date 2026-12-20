@@ -107,8 +107,12 @@ Gebouwd volgens het vierlagenmodel:
 - **Team**: teamleden beheren met rol en optioneel e-mailadres en
   telefoonnummer (klikbare mail-/bellinks). Toevoegen, wijzigen en
   verwijderen kan alleen een beheerder; anderen zien de lijst alleen.
-- **Weekoverzicht**: kant-en-klare tekst om te kopiëren en door te sturen,
-  inclusief afgeronde klussen van vorige week en het blok meterstanden.
+- **Week / maand**: kant-en-klare tekst om te kopiëren en door te sturen.
+  Het weekoverzicht bevat afgeronde klussen van vorige week en het blok
+  meterstanden. Het maandoverzicht heeft een kiesbare maand
+  (vorige/volgende), tellingen (gepland/afgerond/te laat), geplande en
+  afgeronde klussen van die maand en het meterstandenblok met de
+  opnamedag (1e donderdag) van die maand.
 - **Realtime**: past een teamlid iets aan, dan ziet de rest het binnen een
   seconde, zonder verversen.
 - **PWA**: op iPhone en Android op het beginscherm te zetten, als app

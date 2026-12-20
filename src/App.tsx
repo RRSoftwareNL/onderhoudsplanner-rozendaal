@@ -12,6 +12,7 @@ import {
   METER_UNITS,
   RECURRENCE_LABELS,
   addDaysISO,
+  firstThursdayOfMonth,
   formatDateNL,
   formatNumberNL,
   isFirstThursday,
@@ -21,6 +22,7 @@ import {
   nextRecurrenceDate,
   parseISODate,
   parseNumberInput,
+  toISODate,
   todayISO,
   type MeterKind,
   type MeterPoint,
@@ -53,7 +55,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'planning', label: 'Planning' },
   { id: 'meters', label: 'Meterstanden' },
   { id: 'team', label: 'Team' },
-  { id: 'weekoverzicht', label: 'Weekoverzicht' },
+  { id: 'weekoverzicht', label: 'Week / maand' },
 ];
 
 // Foutmeldingen netjes in het Nederlands, ook RLS-weigeringen van Supabase
@@ -3152,8 +3154,125 @@ function buildWeekOverview(data: PlannerData): string {
   return lines.join('\n');
 }
 
+// Maandoverzicht (kopieerbaar, kiesbare maand, inclusief afgerond + meterstanden)
+function buildMonthOverview(data: PlannerData, year: number, monthIndex: number): string {
+  const today = todayISO();
+  const monthStart = toISODate(new Date(year, monthIndex, 1));
+  const monthEnd = toISODate(new Date(year, monthIndex + 1, 0));
+  const monthLabel = new Date(year, monthIndex, 1).toLocaleDateString('nl-NL', {
+    month: 'long',
+    year: 'numeric',
+  });
+  const readingDay = toISODate(firstThursdayOfMonth(year, monthIndex));
+
+  const byDate = (a: Task, b: Task) =>
+    (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title);
+  const line = (t: Task) => {
+    const names = memberNames(t.id, data);
+    const parts = [
+      `- ${formatDateNL(t.due_date)}: ${t.title}`,
+      t.location ? `(${t.location})` : null,
+      t.category ? `[${t.category}]` : null,
+      names.length > 0 ? `— ${names.join(', ')}` : '— nog niemand toegewezen',
+      t.priority !== 'normaal' ? `— ${t.priority} prioriteit` : null,
+      t.duration_minutes ? `— ±${t.duration_minutes} min` : null,
+    ].filter(Boolean);
+    return parts.join(' ');
+  };
+
+  const planned = data.tasks
+    .filter(
+      (t) =>
+        t.status === 'open' && t.due_date && t.due_date >= monthStart && t.due_date <= monthEnd,
+    )
+    .sort(byDate);
+  const late = data.tasks
+    .filter((t) => t.status === 'open' && t.due_date && t.due_date < today)
+    .sort(byDate);
+  const done = data.tasks
+    .filter((t) => {
+      if (t.status !== 'afgerond' || !t.completed_at) return false;
+      const doneDate = t.completed_at.slice(0, 10);
+      return doneDate >= monthStart && doneDate <= monthEnd;
+    })
+    .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
+
+  const readingsThisMonth = data.readings.filter(
+    (r) => r.reading_date >= monthStart && r.reading_date <= monthEnd,
+  );
+  const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
+    (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === readingDay),
+  );
+
+  const lines: string[] = [
+    'Maandoverzicht onderhoud Kasteel Rozendaal',
+    monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1),
+    '',
+    `TELLINGEN: ${planned.length} gepland · ${done.length} afgerond · ${late.length} te laat`,
+    '',
+    'TE LAAT',
+    ...(late.length > 0 ? late.map(line) : ['- Niets te laat.']),
+    '',
+    'GEPLAND DEZE MAAND',
+    ...(planned.length > 0 ? planned.map(line) : ['- Niets gepland deze maand.']),
+    '',
+    'AFGEROND DEZE MAAND',
+  ];
+  if (done.length === 0) {
+    lines.push('- Niets afgerond deze maand.');
+  } else {
+    for (const t of done) {
+      const names = memberNames(t.id, data);
+      const who = t.completed_by ?? (names.length > 0 ? names.join(', ') : 'onbekend');
+      const when = t.completed_at
+        ? new Date(t.completed_at).toLocaleDateString('nl-NL')
+        : 'onbekend';
+      lines.push(
+        `- ${t.title}${t.location ? ` (${t.location})` : ''}${t.category ? ` [${t.category}]` : ''} — ${who}, ${when}`,
+      );
+    }
+  }
+  lines.push('');
+  lines.push('METERSTANDEN');
+  lines.push(
+    `Alle opnames alleen op de 1e donderdag van de maand. Opnamedag deze maand: ${formatDateNL(readingDay)}.`,
+  );
+  lines.push(
+    readingsThisMonth.length > 0
+      ? `Opnames deze maand: ${readingsThisMonth.length}.`
+      : readingDay > today
+        ? 'De opname van deze maand moet nog plaatsvinden.'
+        : 'Deze maand zijn nog geen opnames ingevoerd.',
+  );
+  lines.push('Laatste opname per soort:');
+  for (const kind of Object.keys(METER_LABELS) as MeterKind[]) {
+    lines.push(`- ${METER_LABELS[kind]}: ${readingSummary(data, kind)}`);
+  }
+  if (readingDay <= today && missingKinds.length > 0) {
+    lines.push(
+      `Let op: van ${formatDateNL(readingDay)} ontbreekt nog: ${missingKinds
+        .map((k) => METER_LABELS[k])
+        .join(', ')}.`,
+    );
+  }
+
+  return lines.join('\n');
+}
+
 function WeekTab({ data }: { data: PlannerData }) {
-  const text = useMemo(() => buildWeekOverview(data), [data]);
+  const [mode, setMode] = useState<'week' | 'maand'>('week');
+  const now = new Date();
+  const [monthOffset, setMonthOffset] = useState(0);
+  const shownMonth = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+  const text = useMemo(
+    () =>
+      mode === 'week'
+        ? buildWeekOverview(data)
+        : buildMonthOverview(data, shownMonth.getFullYear(), shownMonth.getMonth()),
+    // shownMonth verandert alleen via monthOffset
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, mode, monthOffset],
+  );
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -3166,17 +3285,60 @@ function WeekTab({ data }: { data: PlannerData }) {
     }
   }
 
+  const monthLabel = shownMonth.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+
   return (
     <section className="card">
       <div className="toolbar">
-        <h2>Weekoverzicht</h2>
+        <h2>{mode === 'week' ? 'Weekoverzicht' : 'Maandoverzicht'}</h2>
         <button type="button" className="btn btn-primary" onClick={copy}>
-          {copied ? '✓ Gekopieerd' : 'Kopieer weekoverzicht'}
+          {copied ? '✓ Gekopieerd' : `Kopieer ${mode}overzicht`}
         </button>
       </div>
+      <div className="toolbar" role="group" aria-label="Kies week- of maandoverzicht">
+        <button
+          type="button"
+          className={mode === 'week' ? 'tab tab-active' : 'tab'}
+          onClick={() => setMode('week')}
+        >
+          Week
+        </button>
+        <button
+          type="button"
+          className={mode === 'maand' ? 'tab tab-active' : 'tab'}
+          onClick={() => setMode('maand')}
+        >
+          Maand
+        </button>
+      </div>
+      {mode === 'maand' && (
+        <div className="toolbar" aria-label="Kies maand">
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => setMonthOffset((o) => o - 1)}
+          >
+            ‹ Vorige maand
+          </button>
+          <strong style={{ textTransform: 'capitalize' }}>{monthLabel}</strong>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => setMonthOffset((o) => o + 1)}
+          >
+            Volgende maand ›
+          </button>
+          {monthOffset !== 0 && (
+            <button type="button" className="btn btn-small" onClick={() => setMonthOffset(0)}>
+              Deze maand
+            </button>
+          )}
+        </div>
+      )}
       <p className="muted">
-        Klaar om door te sturen naar het team, inclusief afgeronde klussen van vorige week en
-        het blok meterstanden.
+        {mode === 'week'
+          ? 'Klaar om door te sturen naar het team, inclusief afgeronde klussen van vorige week en het blok meterstanden.'
+          : 'Klaar om door te sturen naar het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}
       </p>
       <pre className="week-text">{text}</pre>
     </section>
