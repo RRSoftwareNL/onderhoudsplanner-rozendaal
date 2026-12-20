@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
   initialAuthLinkFailed,
@@ -564,7 +564,7 @@ function usePlannerData(session: Session | null): PlannerData {
     const [prof, m, t, a, r, mp] = await Promise.all([
       supabase
         .from('profiles')
-        .select('id, email, display_name, is_admin')
+        .select('id, email, display_name, is_admin, created_at')
         .order('email'),
       supabase.from('team_members').select('*').order('name'),
       supabase.from('tasks').select('*').order('due_date', { ascending: true, nullsFirst: false }),
@@ -582,7 +582,7 @@ function usePlannerData(session: Session | null): PlannerData {
     if (prof.error) {
       const fallback = await supabase
         .from('profiles')
-        .select('id, email, display_name')
+        .select('id, email, display_name, created_at')
         .order('email');
       setAdminMissing(true);
       setProfiles(
@@ -2732,6 +2732,193 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
 // ---------------------------------------------------------------------------
 // Team
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Nieuwe accounts: melding voor beheerders
+// ---------------------------------------------------------------------------
+// Een account vraagt aandacht als het recent is aangemaakt (14 dagen) of
+// als er nog geen teamlid met hetzelfde e-mailadres in de teamlijst staat.
+// Het eigen account telt niet mee, anders blijft Rob zichzelf zien zolang
+// hij niet als teamlid is ingevoerd.
+const NEW_ACCOUNT_DAYS = 14;
+
+function isRecentProfile(profile: Profile): boolean {
+  if (!profile.created_at) return false;
+  const created = new Date(profile.created_at).getTime();
+  if (Number.isNaN(created)) return false;
+  return Date.now() - created <= NEW_ACCOUNT_DAYS * 24 * 60 * 60 * 1000;
+}
+
+function profilesNeedingAttention(data: PlannerData, session: Session): Profile[] {
+  const memberEmails = new Set(
+    data.members
+      .map((member) => member.email?.trim().toLowerCase())
+      .filter((email): email is string => Boolean(email)),
+  );
+  return data.profiles
+    .filter((profile) => profile.id !== session.user.id)
+    .filter(
+      (profile) =>
+        isRecentProfile(profile) || !memberEmails.has(profile.email.trim().toLowerCase()),
+    )
+    .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+}
+
+function formatProfileDate(profile: Profile): string | null {
+  if (!profile.created_at) return null;
+  const date = new Date(profile.created_at);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('nl-NL', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+// Browsermelding zodra er tijdens het openstaan van de planner een nieuw
+// profiel bijkomt. Alleen voor beheerders en alleen als de browser daar
+// toestemming voor heeft gegeven (knop in de sectie Nieuwe accounts).
+// De eerste lading profielen is de uitgangssituatie en geeft geen melding.
+function NewAccountNotifier({ data, session }: { data: PlannerData; session: Session }) {
+  const knownIds = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (data.loading) return;
+    const ids = new Set(data.profiles.map((profile) => profile.id));
+    if (knownIds.current === null) {
+      knownIds.current = ids;
+      return;
+    }
+    const fresh = data.profiles.filter(
+      (profile) => !knownIds.current?.has(profile.id) && profile.id !== session.user.id,
+    );
+    knownIds.current = ids;
+    if (!data.isAdmin || fresh.length === 0) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    for (const profile of fresh) {
+      try {
+        const notification = new Notification('Nieuw account in de onderhoudsplanner', {
+          body: `${profile.display_name || profile.email} (${profile.email}) heeft een account aangemaakt. Kijk in het tabblad Team bij Nieuwe accounts.`,
+          tag: `nieuw-account-${profile.id}`,
+        });
+        notification.onclick = () => window.focus();
+      } catch {
+        // Sommige mobiele browsers ondersteunen dit niet zonder service
+        // worker; de sectie Nieuwe accounts blijft dan de melding.
+      }
+    }
+  }, [data.loading, data.profiles, data.isAdmin, session.user.id]);
+
+  return null;
+}
+
+function NewAccountsSection({ data, session }: { data: PlannerData; session: Session }) {
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported',
+  );
+  const attention = profilesNeedingAttention(data, session);
+  const memberEmails = new Set(
+    data.members
+      .map((member) => member.email?.trim().toLowerCase())
+      .filter((email): email is string => Boolean(email)),
+  );
+
+  async function askPermission() {
+    if (!('Notification' in window)) return;
+    try {
+      setPermission(await Notification.requestPermission());
+    } catch {
+      setPermission(Notification.permission);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>
+        Nieuwe accounts{' '}
+        {attention.length > 0 && <span className="badge badge-new">{attention.length}</span>}
+      </h2>
+      <p className="muted">
+        Hier zie je accounts die in de afgelopen {NEW_ACCOUNT_DAYS} dagen zijn aangemaakt of
+        waarvan het e-mailadres nog niet bij een teamlid in de teamlijst staat. Zodra je het
+        teamlid met hetzelfde e-mailadres toevoegt, verdwijnt die waarschuwing. Deze lijst
+        werkt realtime bij, zonder verversen.
+      </p>
+      {permission === 'default' && (
+        <p>
+          <button type="button" className="btn" onClick={askPermission}>
+            Zet browsermeldingen aan
+          </button>{' '}
+          <span className="muted">
+            Dan krijg je een melding op dit apparaat zodra er een nieuw account bijkomt terwijl
+            de planner openstaat.
+          </span>
+        </p>
+      )}
+      {permission === 'granted' && (
+        <p className="muted">
+          Browsermeldingen staan aan op dit apparaat: een nieuw account geeft een melding
+          terwijl de planner openstaat.
+        </p>
+      )}
+      {permission === 'denied' && (
+        <p className="muted">
+          Browsermeldingen zijn in deze browser geweigerd. Zet ze aan in de
+          site-instellingen van je browser als je een melding wilt; deze lijst blijft in elk
+          geval werken.
+        </p>
+      )}
+      {permission === 'unsupported' && (
+        <p className="muted">
+          Deze browser ondersteunt geen meldingen vanuit de planner. Deze lijst blijft in elk
+          geval werken.
+        </p>
+      )}
+      {attention.length === 0 ? (
+        <p className="muted">Geen nieuwe accounts die aandacht nodig hebben.</p>
+      ) : (
+        <ul className="history">
+          {attention.map((profile) => {
+            const hasMember = memberEmails.has(profile.email.trim().toLowerCase());
+            const created = formatProfileDate(profile);
+            return (
+              <li key={profile.id}>
+                <div>
+                  <strong>{profile.display_name || profile.email}</strong>{' '}
+                  {isRecentProfile(profile) && <span className="badge badge-new">Nieuw</span>}{' '}
+                  {!hasMember && (
+                    <span className="badge badge-today">Nog geen teamlid</span>
+                  )}{' '}
+                  {profile.is_admin && <span className="badge badge-admin">Beheerder</span>}
+                  <br />
+                  <span className="muted">{profile.email}</span>
+                  {created && (
+                    <>
+                      <br />
+                      <span className="muted">Account aangemaakt op {created}</span>
+                    </>
+                  )}
+                  {!hasMember && (
+                    <>
+                      <br />
+                      <span className="muted">
+                        Voeg dit e-mailadres toe bij een teamlid hieronder, dan is het account
+                        gekoppeld.
+                      </span>
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 // Medebeheerder maken of beheerdersrechten afnemen, altijd met bevestiging.
 // Geeft true terug als er echt iets is gewijzigd.
 async function confirmToggleAdmin(profile: Profile, label?: string): Promise<boolean> {
@@ -2923,6 +3110,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
 
   return (
     <div>
+      {data.isAdmin && <NewAccountsSection data={data} session={session} />}
       {data.isAdmin && <BeheerdersSection data={data} session={session} />}
       {!data.isAdmin && (
         <section className="card">
@@ -3416,17 +3604,25 @@ export default function App() {
           void supabase?.auth.signOut();
         }}
       />
+      <NewAccountNotifier data={data} session={session} />
       <nav className="tabs" aria-label="Hoofdmenu">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={tab === t.id ? 'tab tab-active' : 'tab'}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+        {TABS.map((t) => {
+          const newCount =
+            t.id === 'team' && data.isAdmin
+              ? profilesNeedingAttention(data, session).length
+              : 0;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className={tab === t.id ? 'tab tab-active' : 'tab'}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+              {newCount > 0 && <span className="badge badge-new tab-badge">{newCount}</span>}
+            </button>
+          );
+        })}
       </nav>
       <main className="content">
         {passwordNotice && <p className="alert alert-ok">{passwordNotice}</p>}

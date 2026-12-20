@@ -44,6 +44,30 @@ Gebouwd volgens het vierlagenmodel:
   (eigen e-mailadres invullen; volledige instructie staat bovenaan
   `admin.sql`). Nieuwe installs krijgen dit al via `schema.sql`, maar
   ook dan moet de eerste beheerder eenmalig zo worden aangewezen.
+- **Melding bij een nieuw account**: beheerders zien in het tabblad
+  **Team** de sectie **Nieuwe accounts**, met een rode teller op het
+  tabblad. Daarin staan accounts van de afgelopen 14 dagen en accounts
+  waarvan het e-mailadres nog niet bij een teamlid in de teamlijst
+  staat. De lijst werkt realtime bij (Supabase realtime op
+  `profiles`). Met de knop **Zet browsermeldingen aan** krijgt een
+  beheerder op dat apparaat ook een browsermelding zodra er een nieuw
+  account bijkomt terwijl de planner openstaat; daarvoor moet de
+  browser meldingen toestaan. Bestaande projecten draaien eenmalig
+  [`supabase/melding-nieuw-account.sql`](supabase/melding-nieuw-account.sql)
+  om `created_at` en realtime op `profiles` zeker te stellen. Een
+  **E-mailmelding alleen naar beheerders** staat klaar als Edge
+  Function in
+  [`supabase/functions/notify-new-account/`](supabase/functions/notify-new-account/index.ts):
+  een Database Webhook op `public.profiles` (INSERT) roept hem aan,
+  hij haalt de beheerders vers uit `profiles` (`is_admin = true`) en
+  mailt alleen hen via Resend (gratis tier). Eenmalig zelf instellen:
+  Resend-account + API-sleutel + geverifieerd domein, functie
+  deployen via het Supabase-dashboard, secrets `RESEND_API_KEY`,
+  `EMAIL_FROM` en `WEBHOOK_SECRET` zetten, webhook aanmaken met
+  header `x-webhook-secret`. Exacte stappen staan bovenaan
+  `supabase/melding-nieuw-account.sql`; er staan geen sleutels of
+  adressen in de code. Zonder geverifieerd domein kan Resend alleen
+  naar het eigen Resend-accountadres mailen.
 - **Overzicht**: te laat, vandaag en komende 7 dagen, plus de laatste
   meteropname per soort.
 - **Planning**: werkzaamheden met plek, categorie, datum, prioriteit,
@@ -270,6 +294,8 @@ supabase/schema.sql         tabellen + Row Level Security + realtime
 supabase/admin.sql          beheerders voor bestaande projecten (eenmalig)
 supabase/meetpunten.sql     meetpunten-tabel voor bestaande projecten
 supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmalig)
+supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
+supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
 supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
 .env.example                voorbeeld voor de twee Supabase-waarden
 ```

@@ -215,6 +215,18 @@ a {
   color: var(--muted);
 }
 
+.badge-new {
+  background: #b3261e;
+  color: #fff;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.tab-badge {
+  margin-left: 6px;
+  padding: 0 7px;
+}
+
 .badge-admin {
   background: var(--green);
   color: #fff;
