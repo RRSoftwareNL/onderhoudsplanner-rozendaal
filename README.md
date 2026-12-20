@@ -156,6 +156,13 @@ Gebouwd volgens het vierlagenmodel:
   seconde, zonder verversen.
 - **PWA**: op iPhone en Android op het beginscherm te zetten, als app
   zonder app store.
+- **Privacyverklaring**: onderaan elk scherm (ook het inlogscherm) staat
+  in de voetnoot de link **Privacyverklaring**. Die opent een venster in
+  het Nederlands met welke gegevens de planner bewaart, waarvoor, wie erbij
+  kan, waar ze staan (Supabase in EU-regio Ierland eu-west-1, Vercel host
+  alleen de website, GitHub alleen de code), hoe lang ze bewaard blijven
+  en hoe een teamlid inzage, correctie of verwijdering vraagt via een
+  beheerder. Zie ook "Privacy in het kort" hieronder.
 
 ## De volledige route: van nul naar online
 
@@ -333,5 +340,38 @@ supabase/testomgeving.md    testomgeving inrichten (test-branch + testdatabase)
 - Contactgegevens van teamleden staan in de database en zijn alleen
   zichtbaar voor ingelogde teamleden. Deel ze niet buiten het team.
 - Wachtwoorden van teamleden beheert Supabase; niemand hoeft ze te delen.
+
+## Privacy in het kort
+
+Dezelfde uitleg staat in de app zelf, onder **Privacyverklaring** in de
+voetnoot van elk scherm (ook het inlogscherm). Het is een praktische
+verklaring voor het team, geen juridisch document.
+
+- **Welke gegevens**: naam en e-mailadres voor het account, eventueel
+  telefoonnummer en rol in de teamlijst, en de inhoud van de planner
+  (werkzaamheden, groeilijst, meterstanden, meetpunten, sleutelnummers).
+  Alleen voor de planning van het onderhoudsteam; geen verkoop, geen
+  advertenties, alleen functionele browseropslag om ingelogd te blijven.
+- **Wie kan erbij**: alleen ingelogde teamleden zien alles; alleen
+  beheerders beheren teamleden en meetpunten.
+- **Supabase** bewaart database en accounts in de EU-regio Ierland
+  (eu-west-1) en is verwerker met verwerkersovereenkomst en
+  EU-contractclausules. Database, accounts en back-ups blijven in die
+  regio; technische logs en support kunnen daarbuiten vallen.
+- **Vercel** host alleen de website en verwerkt technische gegevens
+  zoals IP-adres en serverlogs, primair in de VS, onder het EU-VS Data
+  Privacy Framework. Het gratis Hobby-plan heeft geen formele
+  verwerkersovereenkomst van Vercel; wie dat formeler wil, neemt Vercel
+  Pro.
+- **GitHub** bevat alleen de programmacode: geen teamgegevens, geen
+  sleutels of wachtwoorden. De repository privé zetten is netter, zodat
+  ook de code niet openbaar is.
+- **Resend** (alleen als de e-mailmelding bij een nieuw account aan
+  staat) verstuurt die melding alleen naar beheerders en verwerkt daarbij
+  hun e-mailadressen en dat van het nieuwe account.
+- **Bewaartermijn en rechten**: gegevens blijven zolang ze nodig zijn
+  voor de planning en de historie. Inzage, correctie of verwijdering
+  vraagt een teamlid aan een beheerder of coördinator; die verwijdert
+  zo nodig account en teamgegevens.
 
 > Test-branch: de vaste testlink is https://onderhoudsplanner-rozendaal-git-test-onderhoud-rozendaal.vercel.app/ (alleen op deze branch).

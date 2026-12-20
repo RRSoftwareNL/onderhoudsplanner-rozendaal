@@ -479,6 +479,64 @@ code {
   font-size: 0.9rem;
 }
 
+.footer-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--green);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Privacyverklaring als venster boven de pagina */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 53, 29, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 14px;
+  overflow-y: auto;
+  z-index: 50;
+}
+
+.modal {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  max-width: 680px;
+  width: 100%;
+  padding: 20px 22px;
+  line-height: 1.55;
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.modal-head h2 {
+  margin: 0;
+}
+
+.privacy-modal h3 {
+  margin: 18px 0 6px;
+  color: var(--green);
+}
+
+.privacy-modal p,
+.privacy-modal ul {
+  margin: 0 0 10px;
+}
+
+.privacy-modal li {
+  margin-bottom: 8px;
+}
+
 @media (max-width: 640px) {
   .stats {
     grid-template-columns: repeat(2, 1fr);
@@ -525,6 +583,7 @@ code {
   .hero,
   .tabs,
   .footer,
+  .modal-backdrop,
   .screen-only {
     display: none !important;
   }
