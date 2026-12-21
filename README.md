@@ -174,12 +174,16 @@ Gebouwd volgens het vierlagenmodel:
   zonder aanmelden open te zetten". Is de functie nog niet
   gedeployed, dan zegt de planner dat netjes en kun je tijdelijk
   uitnodigen via Supabase **Authentication → Users → Invite user**.
-- **Week / maand**: kant-en-klare tekst om te kopiëren en door te sturen.
-  Het weekoverzicht bevat afgeronde klussen van vorige week en het blok
-  meterstanden. Het maandoverzicht heeft een kiesbare maand
-  (vorige/volgende), tellingen (gepland/afgerond/te laat), geplande en
-  afgeronde klussen van die maand en het meterstandenblok met de
-  opnamedag (1e donderdag) van die maand.
+- **Week / maand**: kant-en-klare tekst om te kopiëren en door te sturen,
+  plus een printknop (**Print weekoverzicht** of **Print
+  maandoverzicht**) voor een A4-lijst met logo links, periode, te late
+  en geplande klussen met datum, plek, teamleden en prioriteit,
+  afgeronde klussen en het meterstandenblok. Het weekoverzicht bevat
+  afgeronde klussen van vorige week. Het maandoverzicht heeft een
+  kiesbare maand (vorige/volgende), tellingen
+  (gepland/afgerond/te laat), geplande en afgeronde klussen van die
+  maand en het meterstandenblok met de opnamedag (1e donderdag) van
+  die maand.
 - **Realtime**: past een teamlid iets aan, dan ziet de rest het binnen een
   seconde, zonder verversen.
 - **PWA**: op iPhone en Android op het beginscherm te zetten, als app
