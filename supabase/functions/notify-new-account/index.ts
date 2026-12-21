@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
     Deno.env.get('PLANNER_URL') ?? 'https://onderhoudsplanner-rozendaal.vercel.app';
 
   const text = [
-    'Er is een nieuw account aangemaakt in de onderhoudsplanner van kasteel Rozendaal.',
+    'Er is een nieuw account aangemaakt in de onderhoudsplanner van kasteel Rosendael.',
     '',
     `Naam: ${name}`,
     `E-mailadres: ${record.email}`,
@@ -119,7 +119,7 @@ Deno.serve(async (req: Request) => {
     'Deze melding gaat alleen naar de beheerders van de planner.',
   ].join('\n');
 
-  const html = `<p>Er is een nieuw account aangemaakt in de onderhoudsplanner van kasteel Rozendaal.</p>
+  const html = `<p>Er is een nieuw account aangemaakt in de onderhoudsplanner van kasteel Rosendael.</p>
 <ul>
   <li><strong>Naam:</strong> ${escapeHtml(name)}</li>
   <li><strong>E-mailadres:</strong> ${escapeHtml(record.email)}</li>

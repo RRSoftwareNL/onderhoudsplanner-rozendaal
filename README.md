@@ -1,6 +1,6 @@
-# Onderhoudsplanner Kasteel Rozendaal
+# Onderhoudsplanner Kasteel Rosendael
 
-De onderhoudsplanner voor het onderhoudsteam van kasteel Rozendaal, als echte
+De onderhoudsplanner voor het onderhoudsteam van kasteel Rosendael, als echte
 web-app met gedeelde opslag: iedereen logt in, ziet dezelfde planning en
 wijzigingen zijn meteen bij iedereen zichtbaar.
 
