@@ -483,9 +483,6 @@ verklaring voor het team, geen juridisch document.
 - **GitHub** bevat alleen de programmacode: geen teamgegevens, geen
   sleutels of wachtwoorden. De repository privé zetten is netter, zodat
   ook de code niet openbaar is.
-- **Resend** (alleen als de e-mailmelding bij een nieuw account aan
-  staat) verstuurt die melding alleen naar beheerders en verwerkt daarbij
-  hun e-mailadressen en dat van het nieuwe account.
 - **Bewaartermijn en rechten**: gegevens blijven zolang ze nodig zijn
   voor de planning en de historie. Inzage, correctie of verwijdering
   vraagt een teamlid aan een beheerder of coördinator; die verwijdert

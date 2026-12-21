@@ -370,7 +370,7 @@ function PrivacyFooter() {
               </button>
             </div>
             <p className="muted">
-              Laatst bijgewerkt: 20 december 2026. Dit is een praktische verklaring voor het
+              Laatst bijgewerkt: 21 december 2026. Dit is een praktische verklaring voor het
               onderhoudsteam van kasteel Rosendael, geen juridisch document.
             </p>
 
@@ -418,11 +418,6 @@ function PrivacyFooter() {
               <li>
                 <strong>GitHub</strong> bevat alleen de programmacode van de planner — geen
                 teamgegevens en geen sleutels of wachtwoorden.
-              </li>
-              <li>
-                Als de e-mailmelding bij een nieuw account is ingeschakeld, verstuurt{' '}
-                <strong>Resend</strong> die melding alleen naar de beheerders; daarbij worden
-                de e-mailadressen van de beheerders en het nieuwe account verwerkt.
               </li>
             </ul>
 
