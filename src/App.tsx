@@ -4532,6 +4532,247 @@ function buildMonthOverview(data: PlannerData, year: number, monthIndex: number)
   return lines.join('\n');
 }
 
+
+function PrintOverview({
+  data,
+  mode,
+  year,
+  monthIndex,
+}: {
+  data: PlannerData;
+  mode: 'week' | 'maand';
+  year: number;
+  monthIndex: number;
+}) {
+  const today = todayISO();
+  const monday = mondayOfWeek(today);
+  const sunday = addDaysISO(monday, 6);
+  const monthStart = toISODate(new Date(year, monthIndex, 1));
+  const monthEnd = toISODate(new Date(year, monthIndex + 1, 0));
+  const monthLabelRaw = new Date(year, monthIndex, 1).toLocaleDateString('nl-NL', {
+    month: 'long',
+    year: 'numeric',
+  });
+  const monthLabel = monthLabelRaw.charAt(0).toUpperCase() + monthLabelRaw.slice(1);
+  const byDate = (a: Task, b: Task) =>
+    (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title);
+  const late = data.tasks
+    .filter((t) => t.status === 'open' && t.due_date && t.due_date < today)
+    .sort(byDate);
+  const planned = data.tasks
+    .filter(
+      (t) =>
+        t.status === 'open' &&
+        t.due_date &&
+        (mode === 'week'
+          ? t.due_date >= monday && t.due_date <= sunday
+          : t.due_date >= monthStart && t.due_date <= monthEnd),
+    )
+    .sort(byDate);
+  const doneStart = mode === 'week' ? addDaysISO(monday, -7) : monthStart;
+  const doneEnd = mode === 'week' ? addDaysISO(monday, -1) : monthEnd;
+  const done = data.tasks
+    .filter((t) => {
+      if (t.status !== 'afgerond' || !t.completed_at) return false;
+      const doneDate = t.completed_at.slice(0, 10);
+      return doneDate >= doneStart && doneDate <= doneEnd;
+    })
+    .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
+  const readingDay =
+    mode === 'week' ? nextReadingDay() : toISODate(firstThursdayOfMonth(year, monthIndex));
+  const missingDay = mode === 'week' ? lastReadingDay() : readingDay;
+  const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
+    (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === missingDay),
+  );
+  const showMissing = mode === 'week' || readingDay <= today;
+  const readingsThisMonth = data.readings.filter(
+    (r) => r.reading_date >= monthStart && r.reading_date <= monthEnd,
+  );
+  const title =
+    mode === 'week'
+      ? 'Weekoverzicht onderhoud Kasteel Rosendael'
+      : 'Maandoverzicht onderhoud Kasteel Rosendael';
+  const period =
+    mode === 'week'
+      ? `Week van ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
+      : monthLabel;
+
+  const plannedTable = (tasks: Task[], emptyText: string) => (
+    <table className="print-table print-table-overview">
+      <thead>
+        <tr>
+          <th>Datum</th>
+          <th>Klus</th>
+          <th>Plek</th>
+          <th>Teamleden</th>
+          <th>Prioriteit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {tasks.length === 0 ? (
+          <tr>
+            <td colSpan={5}>{emptyText}</td>
+          </tr>
+        ) : (
+          tasks.map((task) => {
+            const names = memberNames(task.id, data);
+            return (
+              <tr key={task.id}>
+                <td>{formatDateNL(task.due_date)}</td>
+                <td>
+                  ☐ {task.title}
+                  {(task.category || task.duration_minutes) && (
+                    <>
+                      <br />
+                      <small>
+                        {[task.category, task.duration_minutes ? `±${task.duration_minutes} min` : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                    </>
+                  )}
+                </td>
+                <td>{task.location ?? '—'}</td>
+                <td>{names.length > 0 ? names.join(', ') : 'Nog niemand toegewezen'}</td>
+                <td className="print-unit">{PRIORITY_LABELS[task.priority]}</td>
+              </tr>
+            );
+          })
+        )}
+      </tbody>
+    </table>
+  );
+
+  return (
+    <section className="print-sheet" aria-hidden="true">
+      <div className="print-header">
+        <img
+          className="print-logo"
+          src="/logo-geldersch-landschap-kasteelen.png"
+          alt="Geldersch Landschap & Kasteelen"
+          width={222}
+          height={120}
+        />
+        <div>
+          <h1>{title}</h1>
+          <p>
+            <strong>{period}</strong>
+            <span className="print-recorded-by">Afgedrukt: {formatDateNL(today)}</span>
+          </p>
+          <p className="print-subtitle">
+            {planned.length} gepland · {done.length} afgerond
+            {mode === 'week' ? ' vorige week' : ' deze maand'} · {late.length} te laat
+          </p>
+        </div>
+      </div>
+
+      <h2 className="print-section-title">Te laat</h2>
+      {plannedTable(late, 'Niets te laat.')}
+
+      <h2 className="print-section-title">
+        {mode === 'week' ? 'Gepland deze week' : 'Gepland deze maand'}
+      </h2>
+      {plannedTable(
+        planned,
+        mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.',
+      )}
+
+      <h2 className="print-section-title">
+        {mode === 'week' ? 'Afgerond vorige week' : 'Afgerond deze maand'}
+      </h2>
+      <table className="print-table print-table-overview-done">
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Klus</th>
+            <th>Plek</th>
+            <th>Afgerond door</th>
+          </tr>
+        </thead>
+        <tbody>
+          {done.length === 0 ? (
+            <tr>
+              <td colSpan={4}>
+                {mode === 'week'
+                  ? 'Niets afgerond vorige week.'
+                  : 'Niets afgerond deze maand.'}
+              </td>
+            </tr>
+          ) : (
+            done.map((task) => {
+              const names = memberNames(task.id, data);
+              const who =
+                task.completed_by ?? (names.length > 0 ? names.join(', ') : 'Onbekend');
+              return (
+                <tr key={task.id}>
+                  <td>
+                    {task.completed_at
+                      ? new Date(task.completed_at).toLocaleDateString('nl-NL')
+                      : 'Onbekend'}
+                  </td>
+                  <td>
+                    ✓ {task.title}
+                    {task.category && (
+                      <>
+                        <br />
+                        <small>{task.category}</small>
+                      </>
+                    )}
+                  </td>
+                  <td>{task.location ?? '—'}</td>
+                  <td>{who}</td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
+
+      <h2 className="print-section-title">Meterstanden</h2>
+      <p className="print-note">
+        Alle opnames alleen op de 1e donderdag van de maand.{' '}
+        {mode === 'week'
+          ? `Eerstvolgende opnamedag: ${formatDateNL(readingDay)}.`
+          : `Opnamedag deze maand: ${formatDateNL(readingDay)}. ${
+              readingsThisMonth.length > 0
+                ? `Opnames deze maand: ${readingsThisMonth.length}.`
+                : readingDay > today
+                  ? 'De opname van deze maand moet nog plaatsvinden.'
+                  : 'Deze maand zijn nog geen opnames ingevoerd.'
+            }`}
+        {showMissing && missingKinds.length > 0 && (
+          <>
+            {' '}
+            <strong>
+              Let op: van {formatDateNL(missingDay)} ontbreekt nog:{' '}
+              {missingKinds.map((kind) => METER_LABELS[kind]).join(', ')}.
+            </strong>
+          </>
+        )}
+      </p>
+      <table className="print-table print-table-overview-meters">
+        <thead>
+          <tr>
+            <th>Soort</th>
+            <th>Laatste opname</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(Object.keys(METER_LABELS) as MeterKind[]).map((kind) => (
+            <tr key={kind}>
+              <td>{METER_LABELS[kind]}</td>
+              <td>{readingSummary(data, kind)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="print-footer">
+        Afgevinkt of iets veranderd? Werk de planner bij, zodat iedereen dezelfde planning ziet.
+      </p>
+    </section>
+  );
+}
+
 function WeekTab({ data }: { data: PlannerData }) {
   const [mode, setMode] = useState<'week' | 'maand'>('week');
   const now = new Date();
@@ -4561,12 +4802,18 @@ function WeekTab({ data }: { data: PlannerData }) {
   const monthLabel = shownMonth.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
 
   return (
-    <section className="card">
+    <>
+      <section className="card screen-only">
       <div className="toolbar">
         <h2>{mode === 'week' ? 'Weekoverzicht' : 'Maandoverzicht'}</h2>
-        <button type="button" className="btn btn-primary" onClick={copy}>
-          {copied ? '✓ Gekopieerd' : `Kopieer ${mode}overzicht`}
-        </button>
+        <div className="row">
+          <button type="button" className="btn" onClick={() => window.print()}>
+            Print {mode}overzicht
+          </button>
+          <button type="button" className="btn btn-primary" onClick={copy}>
+            {copied ? '✓ Gekopieerd' : `Kopieer ${mode}overzicht`}
+          </button>
+        </div>
       </div>
       <div className="toolbar" role="group" aria-label="Kies week- of maandoverzicht">
         <button
@@ -4610,11 +4857,18 @@ function WeekTab({ data }: { data: PlannerData }) {
       )}
       <p className="muted">
         {mode === 'week'
-          ? 'Klaar om door te sturen naar het team, inclusief afgeronde klussen van vorige week en het blok meterstanden.'
-          : 'Klaar om door te sturen naar het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}
+          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief afgeronde klussen van vorige week en het blok meterstanden.'
+          : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}
       </p>
       <pre className="week-text">{text}</pre>
-    </section>
+      </section>
+      <PrintOverview
+        data={data}
+        mode={mode}
+        year={shownMonth.getFullYear()}
+        monthIndex={shownMonth.getMonth()}
+      />
+    </>
   );
 }
 
