@@ -4533,19 +4533,14 @@ function buildMonthOverview(data: PlannerData, year: number, monthIndex: number)
 }
 
 
-function PrintOverview({
-  data,
-  mode,
-  year,
-  monthIndex,
-  preview = false,
-}: {
-  data: PlannerData;
-  mode: 'week' | 'maand';
-  year: number;
-  monthIndex: number;
-  preview?: boolean;
-}) {
+// Gedeelde inhoud van het week-/maandoverzicht: schermvoorbeeld, printversie
+// en het opgemaakte mailoverzicht gebruiken precies dezelfde selectie.
+function overviewSections(
+  data: PlannerData,
+  mode: 'week' | 'maand',
+  year: number,
+  monthIndex: number,
+) {
   const today = todayISO();
   const monday = mondayOfWeek(today);
   const sunday = addDaysISO(monday, 6);
@@ -4598,6 +4593,52 @@ function PrintOverview({
     mode === 'week'
       ? `Week van ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
       : monthLabel;
+  const meterNote =
+    mode === 'week'
+      ? `Eerstvolgende opnamedag: ${formatDateNL(readingDay)}.`
+      : `Opnamedag deze maand: ${formatDateNL(readingDay)}. ${
+          readingsThisMonth.length > 0
+            ? `Opnames deze maand: ${readingsThisMonth.length}.`
+            : readingDay > today
+              ? 'De opname van deze maand moet nog plaatsvinden.'
+              : 'Deze maand zijn nog geen opnames ingevoerd.'
+        }`;
+  const missingNote =
+    showMissing && missingKinds.length > 0
+      ? `Let op: van ${formatDateNL(missingDay)} ontbreekt nog: ${missingKinds
+          .map((kind) => METER_LABELS[kind])
+          .join(', ')}.`
+      : null;
+
+  return {
+    today,
+    late,
+    planned,
+    done,
+    title,
+    period,
+    meterNote,
+    missingNote,
+  };
+}
+
+function PrintOverview({
+  data,
+  mode,
+  year,
+  monthIndex,
+  preview = false,
+  dateLabel = 'Afgedrukt',
+}: {
+  data: PlannerData;
+  mode: 'week' | 'maand';
+  year: number;
+  monthIndex: number;
+  preview?: boolean;
+  dateLabel?: string;
+}) {
+  const { today, late, planned, done, title, period, meterNote, missingNote } =
+    overviewSections(data, mode, year, monthIndex);
 
   const plannedTable = (tasks: Task[], emptyText: string) => (
     <table className="print-table print-table-overview">
@@ -4662,7 +4703,7 @@ function PrintOverview({
           <h1>{title}</h1>
           <p>
             <strong>{period}</strong>
-            <span className="print-recorded-by">Afgedrukt: {formatDateNL(today)}</span>
+            <span className="print-recorded-by">{dateLabel}: {formatDateNL(today)}</span>
           </p>
           <p className="print-subtitle">
             {planned.length} gepland · {done.length} afgerond
@@ -4735,23 +4776,11 @@ function PrintOverview({
 
       <h2 className="print-section-title">Meterstanden</h2>
       <p className="print-note">
-        Alle opnames alleen op de 1e donderdag van de maand.{' '}
-        {mode === 'week'
-          ? `Eerstvolgende opnamedag: ${formatDateNL(readingDay)}.`
-          : `Opnamedag deze maand: ${formatDateNL(readingDay)}. ${
-              readingsThisMonth.length > 0
-                ? `Opnames deze maand: ${readingsThisMonth.length}.`
-                : readingDay > today
-                  ? 'De opname van deze maand moet nog plaatsvinden.'
-                  : 'Deze maand zijn nog geen opnames ingevoerd.'
-            }`}
-        {showMissing && missingKinds.length > 0 && (
+        Alle opnames alleen op de 1e donderdag van de maand. {meterNote}
+        {missingNote && (
           <>
             {' '}
-            <strong>
-              Let op: van {formatDateNL(missingDay)} ontbreekt nog:{' '}
-              {missingKinds.map((kind) => METER_LABELS[kind]).join(', ')}.
-            </strong>
+            <strong>{missingNote}</strong>
           </>
         )}
       </p>
@@ -4778,6 +4807,153 @@ function PrintOverview({
   );
 }
 
+// Opgemaakte HTML-versie van het overzicht, om in een e-mail te plakken.
+// Mailto kan geen HTML meenemen, dus deze versie gaat via het klembord
+// (ClipboardItem met text/html). Alle opmaak staat inline, omdat
+// mailprogramma's CSS-klassen en stylesheets weggooien. Het logo komt van
+// de live planner, zodat ontvangers het ook vanuit de testomgeving zien.
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildOverviewHtml(
+  data: PlannerData,
+  mode: 'week' | 'maand',
+  year: number,
+  monthIndex: number,
+): string {
+  const { today, late, planned, done, title, period, meterNote, missingNote } =
+    overviewSections(data, mode, year, monthIndex);
+  const cell =
+    'border:1px solid #555555;padding:5px 6px;text-align:left;vertical-align:middle;';
+  const headCell = `${cell}background-color:#e8e8e8;font-size:12.5px;`;
+  const table =
+    'border-collapse:collapse;width:100%;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.35;color:#000000;';
+  const sectionTitle =
+    'font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.15;margin:18px 0 6px;color:#000000;';
+
+  const plannedTable = (tasks: Task[], emptyText: string) => `
+    <table style="${table}" cellpadding="0" cellspacing="0">
+      <thead><tr>
+        <th style="${headCell}width:15%;">Datum</th>
+        <th style="${headCell}width:34%;">Klus</th>
+        <th style="${headCell}width:19%;">Plek</th>
+        <th style="${headCell}width:20%;">Teamleden</th>
+        <th style="${headCell}width:12%;">Prioriteit</th>
+      </tr></thead>
+      <tbody>
+        ${
+          tasks.length === 0
+            ? `<tr><td style="${cell}" colspan="5">${escapeHtml(emptyText)}</td></tr>`
+            : tasks
+                .map((task) => {
+                  const names = memberNames(task.id, data);
+                  const sub = [
+                    task.category,
+                    task.duration_minutes ? `±${task.duration_minutes} min` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return `<tr>
+                    <td style="${cell}">${escapeHtml(formatDateNL(task.due_date))}</td>
+                    <td style="${cell}">☐ ${escapeHtml(task.title)}${
+                      sub ? `<br><small>${escapeHtml(sub)}</small>` : ''
+                    }</td>
+                    <td style="${cell}">${escapeHtml(task.location ?? '—')}</td>
+                    <td style="${cell}">${
+                      names.length > 0
+                        ? escapeHtml(names.join(', '))
+                        : 'Nog niemand toegewezen'
+                    }</td>
+                    <td style="${cell}text-align:center;">${escapeHtml(
+                      PRIORITY_LABELS[task.priority],
+                    )}</td>
+                  </tr>`;
+                })
+                .join('')
+        }
+      </tbody>
+    </table>`;
+
+  const doneRows =
+    done.length === 0
+      ? `<tr><td style="${cell}" colspan="4">${
+          mode === 'week' ? 'Niets afgerond vorige week.' : 'Niets afgerond deze maand.'
+        }</td></tr>`
+      : done
+          .map((task) => {
+            const names = memberNames(task.id, data);
+            const who =
+              task.completed_by ?? (names.length > 0 ? names.join(', ') : 'Onbekend');
+            const when = task.completed_at
+              ? new Date(task.completed_at).toLocaleDateString('nl-NL')
+              : 'Onbekend';
+            return `<tr>
+              <td style="${cell}">${escapeHtml(when)}</td>
+              <td style="${cell}">✓ ${escapeHtml(task.title)}${
+                task.category ? `<br><small>${escapeHtml(task.category)}</small>` : ''
+              }</td>
+              <td style="${cell}">${escapeHtml(task.location ?? '—')}</td>
+              <td style="${cell}">${escapeHtml(who)}</td>
+            </tr>`;
+          })
+          .join('');
+
+  const meterRows = (Object.keys(METER_LABELS) as MeterKind[])
+    .map(
+      (kind) => `<tr>
+        <td style="${cell}width:28%;">${escapeHtml(METER_LABELS[kind])}</td>
+        <td style="${cell}width:72%;">${escapeHtml(readingSummary(data, kind))}</td>
+      </tr>`,
+    )
+    .join('');
+
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.35;color:#000000;max-width:860px;">
+  <table style="border-collapse:collapse;width:100%;border-bottom:2px solid #000000;" cellpadding="0" cellspacing="0">
+    <tr>
+      <td style="vertical-align:top;padding:0 14px 7px 0;width:119px;">
+        <img src="https://${LIVE_HOSTNAME}/logo-geldersch-landschap-kasteelen.png" alt="Geldersch Landschap &amp; Kasteelen" width="105" style="width:105px;height:auto;display:block;">
+      </td>
+      <td style="vertical-align:top;padding:0 0 7px 0;">
+        <h1 style="font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:1.1;margin:0 0 5px;color:#000000;">${escapeHtml(title)}</h1>
+        <p style="margin:0 0 3px;"><strong>${escapeHtml(period)}</strong><span style="margin-left:28px;">Verstuurd: ${escapeHtml(formatDateNL(today))}</span></p>
+        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond${mode === 'week' ? ' vorige week' : ' deze maand'} · ${late.length} te laat</p>
+      </td>
+    </tr>
+  </table>
+  <h2 style="${sectionTitle}">Te laat</h2>
+  ${plannedTable(late, 'Niets te laat.')}
+  <h2 style="${sectionTitle}">${mode === 'week' ? 'Gepland deze week' : 'Gepland deze maand'}</h2>
+  ${plannedTable(planned, mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.')}
+  <h2 style="${sectionTitle}">${mode === 'week' ? 'Afgerond vorige week' : 'Afgerond deze maand'}</h2>
+  <table style="${table}" cellpadding="0" cellspacing="0">
+    <thead><tr>
+      <th style="${headCell}width:15%;">Datum</th>
+      <th style="${headCell}width:40%;">Klus</th>
+      <th style="${headCell}width:20%;">Plek</th>
+      <th style="${headCell}width:25%;">Afgerond door</th>
+    </tr></thead>
+    <tbody>${doneRows}</tbody>
+  </table>
+  <h2 style="${sectionTitle}">Meterstanden</h2>
+  <p style="margin:0 0 7px;">Alle opnames alleen op de 1e donderdag van de maand. ${escapeHtml(meterNote)}${
+    missingNote ? ` <strong>${escapeHtml(missingNote)}</strong>` : ''
+  }</p>
+  <table style="${table}" cellpadding="0" cellspacing="0">
+    <thead><tr>
+      <th style="${headCell}">Soort</th>
+      <th style="${headCell}">Laatste opname</th>
+    </tr></thead>
+    <tbody>${meterRows}</tbody>
+  </table>
+  <p style="margin:9px 0 0;font-size:12px;">Afgevinkt of iets veranderd? Werk de planner bij, zodat iedereen dezelfde planning ziet.</p>
+</div>`;
+}
+
 function WeekTab({ data }: { data: PlannerData }) {
   const [mode, setMode] = useState<'week' | 'maand'>('week');
   const now = new Date();
@@ -4794,18 +4970,25 @@ function WeekTab({ data }: { data: PlannerData }) {
   );
   const [copied, setCopied] = useState(false);
   const [mailNotice, setMailNotice] = useState<string | null>(null);
+  const [mailCopied, setMailCopied] = useState(false);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
+  const [showMailPreview, setShowMailPreview] = useState(false);
   const printButtonRef = useRef<HTMLButtonElement>(null);
+  const mailCopyButtonRef = useRef<HTMLButtonElement>(null);
+  const monthLabel = shownMonth.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
 
   useEffect(() => {
-    if (!showPrintPreview) return;
-    printButtonRef.current?.focus();
+    if (!showPrintPreview && !showMailPreview) return;
+    if (showMailPreview) mailCopyButtonRef.current?.focus();
+    else printButtonRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowPrintPreview(false);
+      if (e.key !== 'Escape') return;
+      setShowPrintPreview(false);
+      setShowMailPreview(false);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [showPrintPreview]);
+  }, [showPrintPreview, showMailPreview]);
 
   async function copy() {
     try {
@@ -4832,49 +5015,79 @@ function WeekTab({ data }: { data: PlannerData }) {
     return addresses;
   }, [data.members]);
 
-  function mailToTeam() {
-    if (mailRecipients.length === 0) {
-      setMailNotice(
-        'Geen enkel teamlid heeft een e-mailadres in de planner. Vul e-mailadressen in bij tabblad Team, of gebruik de kopieerknop.',
-      );
-      return;
-    }
+  function mailSubject(): string {
     const monday = mondayOfWeek(todayISO());
     const sunday = addDaysISO(monday, 6);
     const monthLabelCapitalized =
       monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
-    const subject =
-      mode === 'week'
-        ? `Weekoverzicht Kasteel Rosendael ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
-        : `Maandoverzicht Kasteel Rosendael ${monthLabelCapitalized}`;
-    // BCC: teamleden zien elkaars e-mailadres niet.
-    const base = `mailto:?bcc=${mailRecipients.map(encodeURIComponent).join(',')}&subject=${encodeURIComponent(subject)}&body=`;
-    // Mailto-links hebben een lengtelimiet (Outlook rond 2000 tekens).
-    const maxUrlLength = 1800;
-    let body = text;
-    let truncated = false;
-    if (base.length + encodeURIComponent(body).length > maxUrlLength) {
-      truncated = true;
-      const note =
-        '\n\n… (ingekort: het volledige overzicht paste niet in de e-mail. Gebruik in de planner de kopieerknop en plak de volledige tekst erbij.)';
-      const budget = maxUrlLength - base.length - encodeURIComponent(note).length;
-      // Kort in op een regelgrens, zodat er geen halve regel in de mail staat.
-      let cut = body;
-      while (cut.length > 0 && encodeURIComponent(cut).length > budget) {
-        const lastBreak = cut.lastIndexOf('\n', Math.floor(cut.length * 0.9));
-        cut = lastBreak > 0 ? cut.slice(0, lastBreak) : cut.slice(0, Math.floor(cut.length * 0.9));
-      }
-      body = cut + note;
-    }
-    setMailNotice(
-      truncated
-        ? `Je mailprogramma opent met ${mailRecipients.length} teamlid/teamleden in BCC. Het overzicht was te lang voor een e-mail en is ingekort; gebruik de kopieerknop om de volledige tekst erbij te plakken.`
-        : `Je mailprogramma opent met ${mailRecipients.length} teamlid/teamleden in BCC (adressen niet zichtbaar voor elkaar). Controleer de mail en verstuur hem zelf.`,
-    );
-    window.location.href = base + encodeURIComponent(body);
+    return mode === 'week'
+      ? `Weekoverzicht Kasteel Rosendael ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
+      : `Maandoverzicht Kasteel Rosendael ${monthLabelCapitalized}`;
   }
 
-  const monthLabel = shownMonth.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+  // Opgemaakt overzicht naar het klembord: HTML (met opmaak) plus gewone
+  // tekst als terugval voor programma's die geen HTML plakken. Mailto kan
+  // zelf geen HTML meenemen, daarom gaat het overzicht via plakken.
+  async function copyFormattedOverview() {
+    const html = buildOverviewHtml(
+      data,
+      mode,
+      shownMonth.getFullYear(),
+      shownMonth.getMonth(),
+    );
+    try {
+      if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+        throw new Error('HTML-klembord niet beschikbaar');
+      }
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        }),
+      ]);
+      setMailCopied(true);
+      setMailNotice(
+        '✓ Opgemaakt overzicht gekopieerd. Open nu je mailprogramma en plak het in de mail (Ctrl+V).',
+      );
+    } catch {
+      // Terugval: gewone tekst kopiëren, met eerlijke melding.
+      try {
+        await navigator.clipboard.writeText(text);
+        setMailCopied(true);
+        setMailNotice(
+          'Opgemaakt kopiëren lukte niet in deze browser; de gewone tekst is gekopieerd. Open je mailprogramma en plak die in de mail (Ctrl+V).',
+        );
+      } catch {
+        setMailCopied(false);
+        setMailNotice(
+          'Kopiëren lukte niet. Gebruik de kopieerknop bij het overzicht en plak de tekst in je mail.',
+        );
+      }
+    }
+  }
+
+  function openMailProgram() {
+    if (mailRecipients.length === 0) {
+      setMailNotice(
+        'Geen enkel teamlid heeft een e-mailadres in de planner. Vul e-mailadressen in bij tabblad Team; het gekopieerde overzicht kun je dan alsnog plakken.',
+      );
+      return;
+    }
+    const body =
+      mode === 'week'
+        ? 'Beste teamleden,\n\nHierbij het weekoverzicht van Kasteel Rosendael.\n\n'
+        : 'Beste teamleden,\n\nHierbij het maandoverzicht van Kasteel Rosendael.\n\n';
+    // BCC: teamleden zien elkaars e-mailadres niet. Het opgemaakte overzicht
+    // plakt Rob er zelf onder; mailto kan geen HTML meenemen.
+    window.location.href = `mailto:?bcc=${mailRecipients
+      .map(encodeURIComponent)
+      .join(',')}&subject=${encodeURIComponent(mailSubject())}&body=${encodeURIComponent(body)}`;
+    setMailNotice(
+      mailCopied
+        ? `Je mailprogramma opent met ${mailRecipients.length} teamlid/teamleden in BCC. Plak het overzicht onder de aanhef (Ctrl+V), controleer de mail en verstuur hem zelf.`
+        : `Je mailprogramma opent met ${mailRecipients.length} teamlid/teamleden in BCC. Kopieer eerst het opgemaakte overzicht en plak het onder de aanhef (Ctrl+V).`,
+    );
+  }
 
   return (
     <>
@@ -4889,7 +5102,15 @@ function WeekTab({ data }: { data: PlannerData }) {
           >
             Print {mode}overzicht
           </button>
-          <button type="button" className="btn" onClick={mailToTeam}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setMailNotice(null);
+              setMailCopied(false);
+              setShowMailPreview(true);
+            }}
+          >
             Mail naar team
           </button>
           <button type="button" className="btn btn-primary" onClick={copy}>
@@ -4941,13 +5162,78 @@ function WeekTab({ data }: { data: PlannerData }) {
         {mode === 'week'
           ? 'Klaar om door te sturen of af te drukken voor het team, inclusief afgeronde klussen van vorige week en het blok meterstanden.'
           : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}{' '}
-        Met <strong>Mail naar team</strong> opent je eigen mailprogramma met alle
-        teamleden met een e-mailadres in BCC, zodat adressen niet zichtbaar zijn
-        voor elkaar.
+        Met <strong>Mail naar team</strong> zie je het overzicht opgemaakt zoals
+        het printvoorbeeld; kopieer het, open je mailprogramma (alle teamleden
+        met een e-mailadres in BCC, zodat adressen niet zichtbaar zijn voor
+        elkaar) en plak het in de mail.
       </p>
-      {mailNotice && <p className="alert alert-warn">{mailNotice}</p>}
       <pre className="week-text">{text}</pre>
       </section>
+      {showMailPreview && (
+        <div
+          className="modal-backdrop print-preview-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowMailPreview(false);
+          }}
+        >
+          <div
+            className="modal print-preview-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mail-preview-title"
+          >
+            <div className="modal-head print-preview-head">
+              <div>
+                <h2 id="mail-preview-title">Mail {mode}overzicht naar team</h2>
+                <p className="muted">
+                  Kopieer het opgemaakte overzicht, open daarna je mailprogramma
+                  en plak het in de mail (Ctrl+V).
+                </p>
+                <p className="muted">
+                  {mailRecipients.length > 0
+                    ? `${mailRecipients.length} teamlid/teamleden met een e-mailadres komen in BCC, zodat adressen niet zichtbaar zijn voor elkaar.`
+                    : 'Geen enkel teamlid heeft een e-mailadres in de planner. Vul e-mailadressen in bij tabblad Team.'}
+                </p>
+                {mailNotice && <p className="alert alert-warn">{mailNotice}</p>}
+              </div>
+              <div className="row print-preview-actions">
+                <button
+                  ref={mailCopyButtonRef}
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={copyFormattedOverview}
+                >
+                  {mailCopied ? '✓ Gekopieerd' : 'Kopieer opgemaakt overzicht'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={openMailProgram}
+                  disabled={mailRecipients.length === 0}
+                >
+                  Open mailprogramma
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setShowMailPreview(false)}
+                >
+                  Sluiten
+                </button>
+              </div>
+            </div>
+            <PrintOverview
+              data={data}
+              mode={mode}
+              year={shownMonth.getFullYear()}
+              monthIndex={shownMonth.getMonth()}
+              preview
+              dateLabel="Verstuurd"
+            />
+          </div>
+        </div>
+      )}
       {showPrintPreview && (
         <div
           className="modal-backdrop print-preview-backdrop"
