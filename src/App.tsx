@@ -215,7 +215,7 @@ function ChoosePasswordPage({
           <p className="muted">
             {linkType === 'recovery'
               ? 'Je hebt een nieuwe inloglink aangevraagd. Kies hieronder een nieuw wachtwoord voor je account'
-              : 'Welkom bij de onderhoudsplanner van kasteel Rozendaal. Kies hieronder een wachtwoord voor je account'}
+              : 'Welkom bij de onderhoudsplanner van kasteel Rosendael. Kies hieronder een wachtwoord voor je account'}
             {session.user.email ? (
               <>
                 {' '}
@@ -280,7 +280,7 @@ function Header({
         />
         <div className="hero-text">
           <h1>
-            Onderhoud Kasteel Rozendaal
+            Onderhoud Kasteel Rosendael
             {isTestEnvironment && (
               <span className="badge badge-test" title="Dit is de testomgeving, niet de live planner">
                 TESTOMGEVING
@@ -338,7 +338,7 @@ function PrivacyFooter() {
   return (
     <>
       <footer className="footer">
-        Onderhoudsteam kasteel Rozendaal · gegevens zijn alleen zichtbaar voor ingelogde
+        Onderhoudsteam kasteel Rosendael · gegevens zijn alleen zichtbaar voor ingelogde
         teamleden. ·{' '}
         <button type="button" className="footer-link" onClick={() => setOpen(true)}>
           Privacy &amp; Cookieverklaring
@@ -371,7 +371,7 @@ function PrivacyFooter() {
             </div>
             <p className="muted">
               Laatst bijgewerkt: 20 december 2026. Dit is een praktische verklaring voor het
-              onderhoudsteam van kasteel Rozendaal, geen juridisch document.
+              onderhoudsteam van kasteel Rosendael, geen juridisch document.
             </p>
 
             <h3>Welke gegevens bewaren we?</h3>
@@ -386,7 +386,7 @@ function PrivacyFooter() {
 
             <h3>Waarvoor gebruiken we ze?</h3>
             <p>
-              Uitsluitend voor de planning van het onderhoudsteam van kasteel Rozendaal:
+              Uitsluitend voor de planning van het onderhoudsteam van kasteel Rosendael:
               werkzaamheden verdelen en afronden, meterstanden bijhouden, elkaar kunnen
               bereiken en overzichten maken voor het team en de coördinatoren. Gegevens worden
               niet verkocht en niet gebruikt voor advertenties.
@@ -598,7 +598,7 @@ function LoginPage() {
           <p className="muted">
             {mode === 'vergeten'
               ? 'Vul je e-mailadres in. Je krijgt dan een link om een nieuw wachtwoord te kiezen.'
-              : 'Alleen voor het onderhoudsteam van kasteel Rozendaal. Na het inloggen ziet iedereen dezelfde planning, teamleden en meterstanden.'}
+              : 'Alleen voor het onderhoudsteam van kasteel Rosendael. Na het inloggen ziet iedereen dezelfde planning, teamleden en meterstanden.'}
           </p>
           {mode === 'vergeten' ? (
             <form onSubmit={submitForgot} className="form">
@@ -1783,7 +1783,7 @@ function PrintBacklogList({ items }: { items: BacklogItem[] }) {
           height={120}
         />
         <div>
-          <h1>Groeilijst Kasteel Rozendaal</h1>
+          <h1>Groeilijst Kasteel Rosendael</h1>
           <p>
             Datum: <strong>{formatDateNL(todayISO())}</strong>
             <span className="print-recorded-by">Genoteerd door: ________________________</span>
@@ -2130,7 +2130,7 @@ function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReadin
           height={120}
         />
         <div>
-          <h1>Opnamelijst Kasteel Rozendaal</h1>
+          <h1>Opnamelijst Kasteel Rosendael</h1>
           <p>
             Datum: <strong>{formatDateNL(readingDay)}</strong>
             <span className="print-recorded-by">Opgenomen door: ________________________</span>
@@ -4384,7 +4384,7 @@ function buildWeekOverview(data: PlannerData): string {
   );
 
   const lines: string[] = [
-    `Weekoverzicht onderhoud Kasteel Rozendaal`,
+    `Weekoverzicht onderhoud Kasteel Rosendael`,
     `Week van ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`,
     '',
   ];
@@ -4478,7 +4478,7 @@ function buildMonthOverview(data: PlannerData, year: number, monthIndex: number)
   );
 
   const lines: string[] = [
-    'Maandoverzicht onderhoud Kasteel Rozendaal',
+    'Maandoverzicht onderhoud Kasteel Rosendael',
     monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1),
     '',
     `TELLINGEN: ${planned.length} gepland · ${done.length} afgerond · ${late.length} te laat`,
