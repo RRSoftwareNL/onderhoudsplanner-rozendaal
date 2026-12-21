@@ -175,8 +175,16 @@ Gebouwd volgens het vierlagenmodel:
   gedeployed, dan zegt de planner dat netjes en kun je tijdelijk
   uitnodigen via Supabase **Authentication → Users → Invite user**.
 - **Week / maand**: kant-en-klare tekst om te kopiëren en door te sturen,
-  plus een printknop (**Print weekoverzicht** of **Print
-  maandoverzicht**). Die toont eerst een schermvoorbeeld van precies de
+  een knop **Mail naar team** en een printknop (**Print weekoverzicht**
+  of **Print maandoverzicht**). **Mail naar team** opent je eigen
+  mailprogramma (mailto) met alle teamleden met een e-mailadres in BCC
+  (adressen niet zichtbaar voor elkaar), onderwerp "Weekoverzicht
+  Kasteel Rosendael <periode>" of "Maandoverzicht Kasteel Rosendael
+  <maand jaar>" en de overzichtstekst in de mail; je verstuurt hem zelf.
+  Heeft geen teamlid een e-mailadres, dan zegt de planner dat netjes. Is
+  het overzicht te lang voor een mailto-link, dan wordt de tekst
+  ingekort met een melding en kun je met de kopieerknop de volledige
+  tekst erbij plakken. De printknop toont eerst een schermvoorbeeld van precies de
   A4-lijst die geprint wordt, met knoppen **Afdrukken** en **Sluiten**;
   pas bij **Afdrukken** opent het printvenster. De lijst heeft het logo
   links, de periode, te late en geplande klussen met datum, plek,
