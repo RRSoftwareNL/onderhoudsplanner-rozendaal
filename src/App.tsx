@@ -4793,6 +4793,7 @@ function WeekTab({ data }: { data: PlannerData }) {
     [data, mode, monthOffset],
   );
   const [copied, setCopied] = useState(false);
+  const [mailNotice, setMailNotice] = useState<string | null>(null);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
   const printButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -4816,6 +4817,63 @@ function WeekTab({ data }: { data: PlannerData }) {
     }
   }
 
+  // Alle teamleden met een e-mailadres, ontdubbeld.
+  const mailRecipients = useMemo(() => {
+    const seen = new Set<string>();
+    const addresses: string[] = [];
+    for (const member of data.members) {
+      const email = member.email?.trim();
+      if (!email || !email.includes('@')) continue;
+      const key = email.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      addresses.push(email);
+    }
+    return addresses;
+  }, [data.members]);
+
+  function mailToTeam() {
+    if (mailRecipients.length === 0) {
+      setMailNotice(
+        'Geen enkel teamlid heeft een e-mailadres in de planner. Vul e-mailadressen in bij tabblad Team, of gebruik de kopieerknop.',
+      );
+      return;
+    }
+    const monday = mondayOfWeek(todayISO());
+    const sunday = addDaysISO(monday, 6);
+    const monthLabelCapitalized =
+      monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+    const subject =
+      mode === 'week'
+        ? `Weekoverzicht Kasteel Rosendael ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
+        : `Maandoverzicht Kasteel Rosendael ${monthLabelCapitalized}`;
+    // BCC: teamleden zien elkaars e-mailadres niet.
+    const base = `mailto:?bcc=${mailRecipients.map(encodeURIComponent).join(',')}&subject=${encodeURIComponent(subject)}&body=`;
+    // Mailto-links hebben een lengtelimiet (Outlook rond 2000 tekens).
+    const maxUrlLength = 1800;
+    let body = text;
+    let truncated = false;
+    if (base.length + encodeURIComponent(body).length > maxUrlLength) {
+      truncated = true;
+      const note =
+        '\n\n… (ingekort: het volledige overzicht paste niet in de e-mail. Gebruik in de planner de kopieerknop en plak de volledige tekst erbij.)';
+      const budget = maxUrlLength - base.length - encodeURIComponent(note).length;
+      // Kort in op een regelgrens, zodat er geen halve regel in de mail staat.
+      let cut = body;
+      while (cut.length > 0 && encodeURIComponent(cut).length > budget) {
+        const lastBreak = cut.lastIndexOf('\n', Math.floor(cut.length * 0.9));
+        cut = lastBreak > 0 ? cut.slice(0, lastBreak) : cut.slice(0, Math.floor(cut.length * 0.9));
+      }
+      body = cut + note;
+    }
+    setMailNotice(
+      truncated
+        ? `Je mailprogramma opent met ${mailRecipients.length} teamlid/teamleden in BCC. Het overzicht was te lang voor een e-mail en is ingekort; gebruik de kopieerknop om de volledige tekst erbij te plakken.`
+        : `Je mailprogramma opent met ${mailRecipients.length} teamlid/teamleden in BCC (adressen niet zichtbaar voor elkaar). Controleer de mail en verstuur hem zelf.`,
+    );
+    window.location.href = base + encodeURIComponent(body);
+  }
+
   const monthLabel = shownMonth.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
 
   return (
@@ -4830,6 +4888,9 @@ function WeekTab({ data }: { data: PlannerData }) {
             onClick={() => setShowPrintPreview(true)}
           >
             Print {mode}overzicht
+          </button>
+          <button type="button" className="btn" onClick={mailToTeam}>
+            Mail naar team
           </button>
           <button type="button" className="btn btn-primary" onClick={copy}>
             {copied ? '✓ Gekopieerd' : `Kopieer ${mode}overzicht`}
@@ -4879,8 +4940,12 @@ function WeekTab({ data }: { data: PlannerData }) {
       <p className="muted">
         {mode === 'week'
           ? 'Klaar om door te sturen of af te drukken voor het team, inclusief afgeronde klussen van vorige week en het blok meterstanden.'
-          : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}
+          : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}{' '}
+        Met <strong>Mail naar team</strong> opent je eigen mailprogramma met alle
+        teamleden met een e-mailadres in BCC, zodat adressen niet zichtbaar zijn
+        voor elkaar.
       </p>
+      {mailNotice && <p className="alert alert-warn">{mailNotice}</p>}
       <pre className="week-text">{text}</pre>
       </section>
       {showPrintPreview && (
