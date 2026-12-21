@@ -4538,11 +4538,13 @@ function PrintOverview({
   mode,
   year,
   monthIndex,
+  preview = false,
 }: {
   data: PlannerData;
   mode: 'week' | 'maand';
   year: number;
   monthIndex: number;
+  preview?: boolean;
 }) {
   const today = todayISO();
   const monday = mondayOfWeek(today);
@@ -4644,7 +4646,10 @@ function PrintOverview({
   );
 
   return (
-    <section className="print-sheet" aria-hidden="true">
+    <section
+      className={preview ? 'print-sheet print-sheet-preview' : 'print-sheet'}
+      aria-hidden={preview ? undefined : true}
+    >
       <div className="print-header">
         <img
           className="print-logo"
@@ -4788,6 +4793,18 @@ function WeekTab({ data }: { data: PlannerData }) {
     [data, mode, monthOffset],
   );
   const [copied, setCopied] = useState(false);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
+  const printButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!showPrintPreview) return;
+    printButtonRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPrintPreview(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showPrintPreview]);
 
   async function copy() {
     try {
@@ -4807,7 +4824,11 @@ function WeekTab({ data }: { data: PlannerData }) {
       <div className="toolbar">
         <h2>{mode === 'week' ? 'Weekoverzicht' : 'Maandoverzicht'}</h2>
         <div className="row">
-          <button type="button" className="btn" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setShowPrintPreview(true)}
+          >
             Print {mode}overzicht
           </button>
           <button type="button" className="btn btn-primary" onClick={copy}>
@@ -4862,6 +4883,56 @@ function WeekTab({ data }: { data: PlannerData }) {
       </p>
       <pre className="week-text">{text}</pre>
       </section>
+      {showPrintPreview && (
+        <div
+          className="modal-backdrop print-preview-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPrintPreview(false);
+          }}
+        >
+          <div
+            className="modal print-preview-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="print-preview-title"
+          >
+            <div className="modal-head print-preview-head">
+              <div>
+                <h2 id="print-preview-title">Voorbeeld {mode}overzicht</h2>
+                <p className="muted">
+                  Zo komt het overzicht op papier. Controleer het eerst; pas met
+                  Afdrukken opent het printvenster.
+                </p>
+              </div>
+              <div className="row print-preview-actions">
+                <button
+                  ref={printButtonRef}
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => window.print()}
+                >
+                  Afdrukken
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setShowPrintPreview(false)}
+                >
+                  Sluiten
+                </button>
+              </div>
+            </div>
+            <PrintOverview
+              data={data}
+              mode={mode}
+              year={shownMonth.getFullYear()}
+              monthIndex={shownMonth.getMonth()}
+              preview
+            />
+          </div>
+        </div>
+      )}
       <PrintOverview
         data={data}
         mode={mode}

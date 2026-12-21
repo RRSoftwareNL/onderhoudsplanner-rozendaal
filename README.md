@@ -176,9 +176,12 @@ Gebouwd volgens het vierlagenmodel:
   uitnodigen via Supabase **Authentication → Users → Invite user**.
 - **Week / maand**: kant-en-klare tekst om te kopiëren en door te sturen,
   plus een printknop (**Print weekoverzicht** of **Print
-  maandoverzicht**) voor een A4-lijst met logo links, periode, te late
-  en geplande klussen met datum, plek, teamleden en prioriteit,
-  afgeronde klussen en het meterstandenblok. Het weekoverzicht bevat
+  maandoverzicht**). Die toont eerst een schermvoorbeeld van precies de
+  A4-lijst die geprint wordt, met knoppen **Afdrukken** en **Sluiten**;
+  pas bij **Afdrukken** opent het printvenster. De lijst heeft het logo
+  links, de periode, te late en geplande klussen met datum, plek,
+  teamleden en prioriteit, afgeronde klussen en het meterstandenblok.
+  Het weekoverzicht bevat
   afgeronde klussen van vorige week. Het maandoverzicht heeft een
   kiesbare maand (vorige/volgende), tellingen
   (gepland/afgerond/te laat), geplande en afgeronde klussen van die
