@@ -193,7 +193,9 @@ Gebouwd volgens het vierlagenmodel:
   pas bij **Afdrukken** opent het printvenster. De lijst heeft het logo
   links, de periode, te late en geplande klussen met datum, plek,
   teamleden en prioriteit, afgeronde klussen en het meterstandenblok.
-  Het weekoverzicht bevat
+  Het weekoverzicht bevat daarnaast een blok **Nog open zonder datum en
+  groeilijst** met alleen de open klussen zonder datum en de open
+  groeilijst-items (toekomstige geplande klussen staan er niet in), en
   afgeronde klussen van vorige week en deze week tot nu. Het maandoverzicht heeft een
   kiesbare maand (vorige/volgende), tellingen
   (gepland/afgerond/te laat), geplande en afgeronde klussen van die
