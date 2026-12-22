@@ -13,6 +13,8 @@ Gebouwd volgens het vierlagenmodel:
 | Hosting | Vercel | Bouwt bij elke wijziging automatisch de site en zet die online, met testlink per branch |
 | Backend / opslag | Supabase | Inloggen (e-mail/wachtwoord), database en realtime updates, zonder eigen server |
 
+Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk GitHub-account van Rob).
+
 ## Wat kan de app?
 
 - **Inloggen** via Supabase Auth (e-mail/wachtwoord). Alleen ingelogde
