@@ -4338,6 +4338,57 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
 }
 
 // ---------------------------------------------------------------------------
+
+// Open klussen zonder datum plus open groeilijst-items, voor het extra blok
+// in het weekoverzicht. Ontbreekt de groeilijst-tabel nog (groeilijst.sql
+// niet gedraaid), dan is data.backlog leeg en toont het blok alleen de
+// klussen zonder datum; de rest van het overzicht blijft werken.
+interface OpenUndatedItem {
+  key: string;
+  title: string;
+  location: string | null;
+  category: string | null;
+  priority: Priority;
+  duration_minutes: number | null;
+  source: 'Zonder datum' | 'Groeilijst';
+  names: string[];
+}
+
+function openUndatedItems(data: PlannerData): OpenUndatedItem[] {
+  const fromTasks: OpenUndatedItem[] = data.tasks
+    .filter((t) => t.status === 'open' && !t.due_date)
+    .map((t) => ({
+      key: `taak-${t.id}`,
+      title: t.title,
+      location: t.location,
+      category: t.category,
+      priority: t.priority,
+      duration_minutes: t.duration_minutes,
+      source: 'Zonder datum',
+      names: memberNames(t.id, data),
+    }));
+  const fromBacklog: OpenUndatedItem[] = data.backlog
+    .filter((item) => item.status === 'open')
+    .map((item) => ({
+      key: `groei-${item.id}`,
+      title: item.title,
+      location: item.location,
+      category: item.category,
+      priority: item.priority,
+      duration_minutes: item.duration_minutes,
+      source: 'Groeilijst',
+      names: item.created_by_name ? [item.created_by_name] : [],
+    }));
+  return [...fromTasks, ...fromBacklog].sort(
+    (a, b) =>
+      PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+      a.title.localeCompare(b.title, 'nl'),
+  );
+}
+
+const OPEN_UNDATED_EMPTY =
+  'Geen open klussen zonder datum en niets open op de groeilijst.';
+
 // Weekoverzicht (kopieerbaar, inclusief afgerond + meterstanden)
 // ---------------------------------------------------------------------------
 function buildWeekOverview(data: PlannerData): string {
@@ -4372,6 +4423,7 @@ function buildWeekOverview(data: PlannerData): string {
       return doneDate >= lastMonday && doneDate <= today;
     })
     .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
+  const openUndated = openUndatedItems(data);
 
   const nextDay = nextReadingDay();
   const lastDay = lastReadingDay();
@@ -4390,6 +4442,24 @@ function buildWeekOverview(data: PlannerData): string {
   lines.push('');
   lines.push('DEZE WEEK');
   lines.push(...(thisWeek.length > 0 ? thisWeek.map(line) : ['- Niets gepland deze week.']));
+  lines.push('');
+  lines.push(`NOG OPEN ZONDER DATUM EN GROEILIJST (${openUndated.length})`);
+  if (openUndated.length === 0) {
+    lines.push(`- ${OPEN_UNDATED_EMPTY}`);
+  } else {
+    for (const item of openUndated) {
+      const parts = [
+        `- ${item.title}`,
+        item.location ? `(${item.location})` : null,
+        item.category ? `[${item.category}]` : null,
+        `— ${item.source.toLowerCase()}`,
+        item.names.length > 0 ? `— ${item.names.join(', ')}` : null,
+        item.priority === 'hoog' ? '— hoge prioriteit' : null,
+        item.duration_minutes ? `— ±${item.duration_minutes} min` : null,
+      ].filter(Boolean);
+      lines.push(parts.join(' '));
+    }
+  }
   lines.push('');
   lines.push('AFGEROND VORIGE WEEK EN DEZE WEEK TOT NU');
   if (doneSinceLastWeek.length === 0) {
@@ -4610,6 +4680,7 @@ function overviewSections(
     today,
     late,
     planned,
+    openUndated: mode === 'week' ? openUndatedItems(data) : [],
     done,
     title,
     period,
@@ -4633,7 +4704,7 @@ function PrintOverview({
   preview?: boolean;
   dateLabel?: string;
 }) {
-  const { today, late, planned, done, title, period, meterNote, missingNote } =
+  const { today, late, planned, openUndated, done, title, period, meterNote, missingNote } =
     overviewSections(data, mode, year, monthIndex);
 
   const plannedTable = (tasks: Task[], emptyText: string) => (
@@ -4704,6 +4775,8 @@ function PrintOverview({
           <p className="print-subtitle">
             {planned.length} gepland · {done.length} afgerond
             {mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · {late.length} te laat
+            {mode === 'week' &&
+              ` · ${openUndated.length} nog open zonder datum/groeilijst`}
           </p>
         </div>
       </div>
@@ -4717,6 +4790,57 @@ function PrintOverview({
       {plannedTable(
         planned,
         mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.',
+      )}
+
+
+      {mode === 'week' && (
+        <>
+          <h2 className="print-section-title">
+            Nog open zonder datum en groeilijst ({openUndated.length})
+          </h2>
+          <table className="print-table print-table-overview-open">
+            <thead>
+              <tr>
+                <th>Klus</th>
+                <th>Plek</th>
+                <th>Bron</th>
+                <th>Prioriteit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {openUndated.length === 0 ? (
+                <tr>
+                  <td colSpan={4}>{OPEN_UNDATED_EMPTY}</td>
+                </tr>
+              ) : (
+                openUndated.map((item) => (
+                  <tr key={item.key}>
+                    <td>
+                      ☐ {item.title}
+                      {(item.category || item.duration_minutes || item.names.length > 0) && (
+                        <>
+                          <br />
+                          <small>
+                            {[
+                              item.category,
+                              item.duration_minutes ? `±${item.duration_minutes} min` : null,
+                              item.names.length > 0 ? item.names.join(', ') : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                        </>
+                      )}
+                    </td>
+                    <td>{item.location ?? '—'}</td>
+                    <td>{item.source}</td>
+                    <td className="print-unit">{PRIORITY_LABELS[item.priority]}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </>
       )}
 
       <h2 className="print-section-title">
@@ -4822,7 +4946,7 @@ function buildOverviewHtml(
   year: number,
   monthIndex: number,
 ): string {
-  const { today, late, planned, done, title, period, meterNote, missingNote } =
+  const { today, late, planned, openUndated, done, title, period, meterNote, missingNote } =
     overviewSections(data, mode, year, monthIndex);
   const cell =
     'border:1px solid #555555;padding:5px 6px;text-align:left;vertical-align:middle;';
@@ -4901,6 +5025,45 @@ function buildOverviewHtml(
           })
           .join('');
 
+  const openUndatedRows =
+    openUndated.length === 0
+      ? `<tr><td style="${cell}" colspan="4">${escapeHtml(OPEN_UNDATED_EMPTY)}</td></tr>`
+      : openUndated
+          .map((item) => {
+            const sub = [
+              item.category,
+              item.duration_minutes ? `±${item.duration_minutes} min` : null,
+              item.names.length > 0 ? item.names.join(', ') : null,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return `<tr>
+              <td style="${cell}">☐ ${escapeHtml(item.title)}${
+                sub ? `<br><small>${escapeHtml(sub)}</small>` : ''
+              }</td>
+              <td style="${cell}">${escapeHtml(item.location ?? '—')}</td>
+              <td style="${cell}">${escapeHtml(item.source)}</td>
+              <td style="${cell}text-align:center;">${escapeHtml(
+                PRIORITY_LABELS[item.priority],
+              )}</td>
+            </tr>`;
+          })
+          .join('');
+
+  const openUndatedBlock =
+    mode === 'week'
+      ? `<h2 style="${sectionTitle}">Nog open zonder datum en groeilijst (${openUndated.length})</h2>
+  <table style="${table}" cellpadding="0" cellspacing="0">
+    <thead><tr>
+      <th style="${headCell}width:44%;">Klus</th>
+      <th style="${headCell}width:22%;">Plek</th>
+      <th style="${headCell}width:18%;">Bron</th>
+      <th style="${headCell}width:16%;">Prioriteit</th>
+    </tr></thead>
+    <tbody>${openUndatedRows}</tbody>
+  </table>`
+      : '';
+
   const meterRows = (Object.keys(METER_LABELS) as MeterKind[])
     .map(
       (kind) => `<tr>
@@ -4919,7 +5082,7 @@ function buildOverviewHtml(
       <td style="vertical-align:top;padding:0 0 7px 0;">
         <h1 style="font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:1.1;margin:0 0 5px;color:#000000;">${escapeHtml(title)}</h1>
         <p style="margin:0 0 3px;"><strong>${escapeHtml(period)}</strong><span style="margin-left:28px;">Verstuurd: ${escapeHtml(formatDateNL(today))}</span></p>
-        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond${mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · ${late.length} te laat</p>
+        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond${mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · ${late.length} te laat${mode === 'week' ? ` · ${openUndated.length} nog open zonder datum/groeilijst` : ''}</p>
       </td>
     </tr>
   </table>
@@ -4927,6 +5090,7 @@ function buildOverviewHtml(
   ${plannedTable(late, 'Niets te laat.')}
   <h2 style="${sectionTitle}">${mode === 'week' ? 'Gepland deze week' : 'Gepland deze maand'}</h2>
   ${plannedTable(planned, mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.')}
+  ${openUndatedBlock}
   <h2 style="${sectionTitle}">${mode === 'week' ? 'Afgerond vorige week en deze week tot nu' : 'Afgerond deze maand'}</h2>
   <table style="${table}" cellpadding="0" cellspacing="0">
     <thead><tr>
@@ -5158,7 +5322,7 @@ function WeekTab({ data }: { data: PlannerData }) {
       )}
       <p className="muted">
         {mode === 'week'
-          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief afgeronde klussen van vorige week en deze week tot nu en het blok meterstanden.'
+          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief nog open klussen zonder datum en van de groeilijst, afgeronde klussen van vorige week en deze week tot nu en het blok meterstanden.'
           : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}{' '}
         Met <strong>Mail naar team</strong> zie je het overzicht opgemaakt zoals
         het printvoorbeeld; kopieer het, open je mailprogramma (alle teamleden
