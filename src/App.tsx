@@ -4389,13 +4389,45 @@ function openUndatedItems(data: PlannerData): OpenUndatedItem[] {
 const OPEN_UNDATED_EMPTY =
   'Geen open klussen zonder datum en niets open op de groeilijst.';
 
+// Weekkeuze voor het weekoverzicht: weekOffset 0 is de huidige week,
+// -1 de vorige, +1 de volgende. Betekenis van de blokken bij een andere
+// week dan de huidige:
+// - Te laat: open klussen met een datum vóór de gekozen week (bij de
+//   huidige week: vóór vandaag, zoals altijd). Bij een toekomstige week
+//   is dat dus wat er bij aanvang van die week te laat zou zijn als er
+//   niets gebeurt; bij een afgelopen week wat er bij aanvang al te laat was.
+// - Gepland: open klussen met een datum in de gekozen week.
+// - Afgerond: afgerond in de week ervóór en in de gekozen week, tot en
+//   met vandaag (bij een afgelopen week de hele week; bij een toekomstige
+//   week alleen wat er al afgerond is).
+// - Nog open zonder datum/groeilijst en meterstanden: stand van nu, met
+//   de opnamedag gerekend vanaf de gekozen week.
+function chosenWeekMonday(weekOffset: number): string {
+  return addDaysISO(mondayOfWeek(todayISO()), weekOffset * 7);
+}
+
+function isoWeekNumber(mondayISO: string): number {
+  // ISO-weeknummer: week 1 is de week met de eerste donderdag van het jaar.
+  const thursday = parseISODate(addDaysISO(mondayISO, 3));
+  const jan4 = new Date(thursday.getFullYear(), 0, 4);
+  const firstThursday = new Date(jan4);
+  firstThursday.setDate(jan4.getDate() + 3 - ((jan4.getDay() + 6) % 7));
+  return 1 + Math.round((thursday.getTime() - firstThursday.getTime()) / (7 * 86400000));
+}
+
+function weekPeriodLabel(monday: string): string {
+  return `Week ${isoWeekNumber(monday)} van ${formatDateNL(monday)} t/m ${formatDateNL(addDaysISO(monday, 6))}`;
+}
+
 // Weekoverzicht (kopieerbaar, inclusief afgerond + meterstanden)
 // ---------------------------------------------------------------------------
-function buildWeekOverview(data: PlannerData): string {
+function buildWeekOverview(data: PlannerData, weekOffset = 0): string {
   const today = todayISO();
-  const monday = mondayOfWeek(today);
+  const monday = chosenWeekMonday(weekOffset);
   const sunday = addDaysISO(monday, 6);
   const lastMonday = addDaysISO(monday, -7);
+  const lateBefore = weekOffset === 0 ? today : monday;
+  const doneUntil = sunday < today ? sunday : today;
 
   const line = (t: Task) => {
     const names = memberNames(t.id, data);
@@ -4410,38 +4442,47 @@ function buildWeekOverview(data: PlannerData): string {
     return parts.join(' ');
   };
 
-  const late = data.tasks.filter(
-    (t) => t.status === 'open' && t.due_date && t.due_date < today,
-  );
-  const thisWeek = data.tasks.filter(
-    (t) => t.status === 'open' && t.due_date && t.due_date >= monday && t.due_date <= sunday,
-  );
+  const byDate = (a: Task, b: Task) =>
+    (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title);
+  const late = data.tasks
+    .filter((t) => t.status === 'open' && t.due_date && t.due_date < lateBefore)
+    .sort(byDate);
+  const thisWeek = data.tasks
+    .filter(
+      (t) => t.status === 'open' && t.due_date && t.due_date >= monday && t.due_date <= sunday,
+    )
+    .sort(byDate);
   const doneSinceLastWeek = data.tasks
     .filter((t) => {
       if (t.status !== 'afgerond' || !t.completed_at) return false;
       const doneDate = t.completed_at.slice(0, 10);
-      return doneDate >= lastMonday && doneDate <= today;
+      return doneDate >= lastMonday && doneDate <= doneUntil;
     })
     .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
   const openUndated = openUndatedItems(data);
 
-  const nextDay = nextReadingDay();
-  const lastDay = lastReadingDay();
+  const nextDay = nextReadingDay(parseISODate(monday));
+  const lastDay = lastReadingDay(parseISODate(doneUntil));
   const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
     (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === lastDay),
   );
+  const weekNumber = isoWeekNumber(monday);
 
   const lines: string[] = [
     `Weekoverzicht onderhoud Kasteel Rosendael`,
-    `Week van ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`,
+    weekPeriodLabel(monday),
     '',
   ];
 
-  lines.push('TE LAAT');
+  lines.push(weekOffset === 0 ? 'TE LAAT' : 'TE LAAT BIJ AANVANG VAN DIE WEEK');
   lines.push(...(late.length > 0 ? late.map(line) : ['- Niets te laat.']));
   lines.push('');
-  lines.push('DEZE WEEK');
-  lines.push(...(thisWeek.length > 0 ? thisWeek.map(line) : ['- Niets gepland deze week.']));
+  lines.push(weekOffset === 0 ? 'DEZE WEEK' : `GEPLAND IN WEEK ${weekNumber}`);
+  lines.push(
+    ...(thisWeek.length > 0
+      ? thisWeek.map(line)
+      : [`- Niets gepland ${weekOffset === 0 ? 'deze week' : `in week ${weekNumber}`}.`]),
+  );
   lines.push('');
   lines.push(`NOG OPEN ZONDER DATUM EN GROEILIJST (${openUndated.length})`);
   if (openUndated.length === 0) {
@@ -4461,9 +4502,19 @@ function buildWeekOverview(data: PlannerData): string {
     }
   }
   lines.push('');
-  lines.push('AFGEROND VORIGE WEEK EN DEZE WEEK TOT NU');
+  lines.push(
+    weekOffset === 0
+      ? 'AFGEROND VORIGE WEEK EN DEZE WEEK TOT NU'
+      : weekOffset < 0
+        ? 'AFGEROND IN DE WEEK ERVOOR EN IN DIE WEEK'
+        : 'AFGEROND IN DE WEEK ERVOOR EN IN DIE WEEK TOT NU',
+  );
   if (doneSinceLastWeek.length === 0) {
-    lines.push('- Niets afgerond vorige week en deze week tot nu.');
+    lines.push(
+      weekOffset === 0
+        ? '- Niets afgerond vorige week en deze week tot nu.'
+        : '- Niets afgerond in de week ervoor en in die week.',
+    );
   } else {
     for (const t of doneSinceLastWeek) {
       const names = memberNames(t.id, data);
@@ -4477,7 +4528,13 @@ function buildWeekOverview(data: PlannerData): string {
   lines.push('');
   lines.push('METERSTANDEN');
   lines.push(
-    `Alle opnames alleen op de 1e donderdag van de maand. Eerstvolgende opnamedag: ${formatDateNL(nextDay)}.`,
+    `Alle opnames alleen op de 1e donderdag van de maand. ${
+      nextDay >= monday && nextDay <= sunday
+        ? 'Opnamedag in deze week'
+        : weekOffset === 0
+          ? 'Eerstvolgende opnamedag'
+          : 'Eerstvolgende opnamedag vanaf deze week'
+    }: ${formatDateNL(nextDay)}.`,
   );
   for (const kind of Object.keys(METER_LABELS) as MeterKind[]) {
     lines.push(`- ${METER_LABELS[kind]}: ${readingSummary(data, kind)}`);
@@ -4606,10 +4663,12 @@ function overviewSections(
   mode: 'week' | 'maand',
   year: number,
   monthIndex: number,
+  weekOffset = 0,
 ) {
   const today = todayISO();
-  const monday = mondayOfWeek(today);
+  const monday = chosenWeekMonday(weekOffset);
   const sunday = addDaysISO(monday, 6);
+  const weekNumber = isoWeekNumber(monday);
   const monthStart = toISODate(new Date(year, monthIndex, 1));
   const monthEnd = toISODate(new Date(year, monthIndex + 1, 0));
   const monthLabelRaw = new Date(year, monthIndex, 1).toLocaleDateString('nl-NL', {
@@ -4619,8 +4678,11 @@ function overviewSections(
   const monthLabel = monthLabelRaw.charAt(0).toUpperCase() + monthLabelRaw.slice(1);
   const byDate = (a: Task, b: Task) =>
     (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title);
+  // Te laat: bij de huidige week en in de maandweergave vóór vandaag;
+  // bij een andere gekozen week vóór die week (zie uitleg bij weekkeuze).
+  const lateBefore = mode === 'week' && weekOffset !== 0 ? monday : today;
   const late = data.tasks
-    .filter((t) => t.status === 'open' && t.due_date && t.due_date < today)
+    .filter((t) => t.status === 'open' && t.due_date && t.due_date < lateBefore)
     .sort(byDate);
   const planned = data.tasks
     .filter(
@@ -4633,7 +4695,7 @@ function overviewSections(
     )
     .sort(byDate);
   const doneStart = mode === 'week' ? addDaysISO(monday, -7) : monthStart;
-  const doneEnd = mode === 'week' ? today : monthEnd;
+  const doneEnd = mode === 'week' ? (sunday < today ? sunday : today) : monthEnd;
   const done = data.tasks
     .filter((t) => {
       if (t.status !== 'afgerond' || !t.completed_at) return false;
@@ -4642,8 +4704,11 @@ function overviewSections(
     })
     .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
   const readingDay =
-    mode === 'week' ? nextReadingDay() : toISODate(firstThursdayOfMonth(year, monthIndex));
-  const missingDay = mode === 'week' ? lastReadingDay() : readingDay;
+    mode === 'week'
+      ? nextReadingDay(parseISODate(monday))
+      : toISODate(firstThursdayOfMonth(year, monthIndex));
+  const missingDay =
+    mode === 'week' ? lastReadingDay(parseISODate(doneEnd)) : readingDay;
   const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
     (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === missingDay),
   );
@@ -4655,13 +4720,52 @@ function overviewSections(
     mode === 'week'
       ? 'Weekoverzicht onderhoud Kasteel Rosendael'
       : 'Maandoverzicht onderhoud Kasteel Rosendael';
-  const period =
+  const period = mode === 'week' ? weekPeriodLabel(monday) : monthLabel;
+  const lateHeading =
+    mode === 'week' && weekOffset !== 0 ? 'Te laat bij aanvang van die week' : 'Te laat';
+  const plannedHeading =
     mode === 'week'
-      ? `Week van ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
-      : monthLabel;
+      ? weekOffset === 0
+        ? 'Gepland deze week'
+        : `Gepland in week ${weekNumber}`
+      : 'Gepland deze maand';
+  const plannedEmpty =
+    mode === 'week'
+      ? weekOffset === 0
+        ? 'Niets gepland deze week.'
+        : `Niets gepland in week ${weekNumber}.`
+      : 'Niets gepland deze maand.';
+  const doneHeading =
+    mode === 'week'
+      ? weekOffset === 0
+        ? 'Afgerond vorige week en deze week tot nu'
+        : weekOffset < 0
+          ? 'Afgerond in de week ervoor en in die week'
+          : 'Afgerond in de week ervoor en in die week tot nu'
+      : 'Afgerond deze maand';
+  const doneEmpty =
+    mode === 'week'
+      ? weekOffset === 0
+        ? 'Niets afgerond vorige week en deze week tot nu.'
+        : 'Niets afgerond in de week ervoor en in die week.'
+      : 'Niets afgerond deze maand.';
+  const doneSummary =
+    mode === 'week'
+      ? weekOffset === 0
+        ? 'vorige week en deze week tot nu'
+        : weekOffset < 0
+          ? 'in de week ervoor en in die week'
+          : 'in de week ervoor en in die week tot nu'
+      : 'deze maand';
   const meterNote =
     mode === 'week'
-      ? `Eerstvolgende opnamedag: ${formatDateNL(readingDay)}.`
+      ? `${
+          readingDay >= monday && readingDay <= sunday
+            ? 'Opnamedag in deze week'
+            : weekOffset === 0
+              ? 'Eerstvolgende opnamedag'
+              : 'Eerstvolgende opnamedag vanaf deze week'
+        }: ${formatDateNL(readingDay)}.`
       : `Opnamedag deze maand: ${formatDateNL(readingDay)}. ${
           readingsThisMonth.length > 0
             ? `Opnames deze maand: ${readingsThisMonth.length}.`
@@ -4684,6 +4788,12 @@ function overviewSections(
     done,
     title,
     period,
+    lateHeading,
+    plannedHeading,
+    plannedEmpty,
+    doneHeading,
+    doneEmpty,
+    doneSummary,
     meterNote,
     missingNote,
   };
@@ -4694,6 +4804,7 @@ function PrintOverview({
   mode,
   year,
   monthIndex,
+  weekOffset = 0,
   preview = false,
   dateLabel = 'Afgedrukt',
 }: {
@@ -4701,11 +4812,27 @@ function PrintOverview({
   mode: 'week' | 'maand';
   year: number;
   monthIndex: number;
+  weekOffset?: number;
   preview?: boolean;
   dateLabel?: string;
 }) {
-  const { today, late, planned, openUndated, done, title, period, meterNote, missingNote } =
-    overviewSections(data, mode, year, monthIndex);
+  const {
+    today,
+    late,
+    planned,
+    openUndated,
+    done,
+    title,
+    period,
+    lateHeading,
+    plannedHeading,
+    plannedEmpty,
+    doneHeading,
+    doneEmpty,
+    doneSummary,
+    meterNote,
+    missingNote,
+  } = overviewSections(data, mode, year, monthIndex, weekOffset);
 
   const plannedTable = (tasks: Task[], emptyText: string) => (
     <table className="print-table print-table-overview">
@@ -4773,24 +4900,18 @@ function PrintOverview({
             <span className="print-recorded-by">{dateLabel}: {formatDateNL(today)}</span>
           </p>
           <p className="print-subtitle">
-            {planned.length} gepland · {done.length} afgerond
-            {mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · {late.length} te laat
+            {planned.length} gepland · {done.length} afgerond {doneSummary} · {late.length} te laat
             {mode === 'week' &&
               ` · ${openUndated.length} nog open zonder datum/groeilijst`}
           </p>
         </div>
       </div>
 
-      <h2 className="print-section-title">Te laat</h2>
+      <h2 className="print-section-title">{lateHeading}</h2>
       {plannedTable(late, 'Niets te laat.')}
 
-      <h2 className="print-section-title">
-        {mode === 'week' ? 'Gepland deze week' : 'Gepland deze maand'}
-      </h2>
-      {plannedTable(
-        planned,
-        mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.',
-      )}
+      <h2 className="print-section-title">{plannedHeading}</h2>
+      {plannedTable(planned, plannedEmpty)}
 
 
       {mode === 'week' && (
@@ -4843,9 +4964,7 @@ function PrintOverview({
         </>
       )}
 
-      <h2 className="print-section-title">
-        {mode === 'week' ? 'Afgerond vorige week en deze week tot nu' : 'Afgerond deze maand'}
-      </h2>
+      <h2 className="print-section-title">{doneHeading}</h2>
       <table className="print-table print-table-overview-done">
         <thead>
           <tr>
@@ -4858,11 +4977,7 @@ function PrintOverview({
         <tbody>
           {done.length === 0 ? (
             <tr>
-              <td colSpan={4}>
-                {mode === 'week'
-                  ? 'Niets afgerond vorige week en deze week tot nu.'
-                  : 'Niets afgerond deze maand.'}
-              </td>
+              <td colSpan={4}>{doneEmpty}</td>
             </tr>
           ) : (
             done.map((task) => {
@@ -4945,9 +5060,25 @@ function buildOverviewHtml(
   mode: 'week' | 'maand',
   year: number,
   monthIndex: number,
+  weekOffset = 0,
 ): string {
-  const { today, late, planned, openUndated, done, title, period, meterNote, missingNote } =
-    overviewSections(data, mode, year, monthIndex);
+  const {
+    today,
+    late,
+    planned,
+    openUndated,
+    done,
+    title,
+    period,
+    lateHeading,
+    plannedHeading,
+    plannedEmpty,
+    doneHeading,
+    doneEmpty,
+    doneSummary,
+    meterNote,
+    missingNote,
+  } = overviewSections(data, mode, year, monthIndex, weekOffset);
   const cell =
     'border:1px solid #555555;padding:5px 6px;text-align:left;vertical-align:middle;';
   const headCell = `${cell}background-color:#e8e8e8;font-size:12.5px;`;
@@ -5001,11 +5132,7 @@ function buildOverviewHtml(
 
   const doneRows =
     done.length === 0
-      ? `<tr><td style="${cell}" colspan="4">${
-          mode === 'week'
-            ? 'Niets afgerond vorige week en deze week tot nu.'
-            : 'Niets afgerond deze maand.'
-        }</td></tr>`
+      ? `<tr><td style="${cell}" colspan="4">${escapeHtml(doneEmpty)}</td></tr>`
       : done
           .map((task) => {
             const names = memberNames(task.id, data);
@@ -5082,16 +5209,16 @@ function buildOverviewHtml(
       <td style="vertical-align:top;padding:0 0 7px 0;">
         <h1 style="font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:1.1;margin:0 0 5px;color:#000000;">${escapeHtml(title)}</h1>
         <p style="margin:0 0 3px;"><strong>${escapeHtml(period)}</strong><span style="margin-left:28px;">Verstuurd: ${escapeHtml(formatDateNL(today))}</span></p>
-        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond${mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · ${late.length} te laat${mode === 'week' ? ` · ${openUndated.length} nog open zonder datum/groeilijst` : ''}</p>
+        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond ${doneSummary} · ${late.length} te laat${mode === 'week' ? ` · ${openUndated.length} nog open zonder datum/groeilijst` : ''}</p>
       </td>
     </tr>
   </table>
-  <h2 style="${sectionTitle}">Te laat</h2>
+  <h2 style="${sectionTitle}">${escapeHtml(lateHeading)}</h2>
   ${plannedTable(late, 'Niets te laat.')}
-  <h2 style="${sectionTitle}">${mode === 'week' ? 'Gepland deze week' : 'Gepland deze maand'}</h2>
-  ${plannedTable(planned, mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.')}
+  <h2 style="${sectionTitle}">${escapeHtml(plannedHeading)}</h2>
+  ${plannedTable(planned, plannedEmpty)}
   ${openUndatedBlock}
-  <h2 style="${sectionTitle}">${mode === 'week' ? 'Afgerond vorige week en deze week tot nu' : 'Afgerond deze maand'}</h2>
+  <h2 style="${sectionTitle}">${escapeHtml(doneHeading)}</h2>
   <table style="${table}" cellpadding="0" cellspacing="0">
     <thead><tr>
       <th style="${headCell}width:15%;">Datum</th>
@@ -5119,16 +5246,17 @@ function buildOverviewHtml(
 function WeekTab({ data }: { data: PlannerData }) {
   const [mode, setMode] = useState<'week' | 'maand'>('week');
   const now = new Date();
+  const [weekOffset, setWeekOffset] = useState(0);
   const [monthOffset, setMonthOffset] = useState(0);
   const shownMonth = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
   const text = useMemo(
     () =>
       mode === 'week'
-        ? buildWeekOverview(data)
+        ? buildWeekOverview(data, weekOffset)
         : buildMonthOverview(data, shownMonth.getFullYear(), shownMonth.getMonth()),
     // shownMonth verandert alleen via monthOffset
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, mode, monthOffset],
+    [data, mode, weekOffset, monthOffset],
   );
   const [copied, setCopied] = useState(false);
   const [mailNotice, setMailNotice] = useState<string | null>(null);
@@ -5138,6 +5266,8 @@ function WeekTab({ data }: { data: PlannerData }) {
   const printButtonRef = useRef<HTMLButtonElement>(null);
   const mailCopyButtonRef = useRef<HTMLButtonElement>(null);
   const monthLabel = shownMonth.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+  const shownMonday = chosenWeekMonday(weekOffset);
+  const weekLabel = weekPeriodLabel(shownMonday);
 
   useEffect(() => {
     if (!showPrintPreview && !showMailPreview) return;
@@ -5178,12 +5308,12 @@ function WeekTab({ data }: { data: PlannerData }) {
   }, [data.members]);
 
   function mailSubject(): string {
-    const monday = mondayOfWeek(todayISO());
+    const monday = shownMonday;
     const sunday = addDaysISO(monday, 6);
     const monthLabelCapitalized =
       monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
     return mode === 'week'
-      ? `Weekoverzicht Kasteel Rosendael ${formatDateNL(monday)} t/m ${formatDateNL(sunday)}`
+      ? `Weekoverzicht Kasteel Rosendael week ${isoWeekNumber(monday)} (${formatDateNL(monday)} t/m ${formatDateNL(sunday)})`
       : `Maandoverzicht Kasteel Rosendael ${monthLabelCapitalized}`;
   }
 
@@ -5196,6 +5326,7 @@ function WeekTab({ data }: { data: PlannerData }) {
       mode,
       shownMonth.getFullYear(),
       shownMonth.getMonth(),
+      weekOffset,
     );
     try {
       if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
@@ -5296,6 +5427,36 @@ function WeekTab({ data }: { data: PlannerData }) {
           Maand
         </button>
       </div>
+      {mode === 'week' && (
+        <div className="toolbar" aria-label="Kies week">
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => setWeekOffset((o) => o - 1)}
+          >
+            ‹ Vorige week
+          </button>
+          <strong>
+            {weekLabel}
+            {weekOffset === 0 ? ' (deze week)' : ''}
+          </strong>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => setWeekOffset((o) => o + 1)}
+          >
+            Volgende week ›
+          </button>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => setWeekOffset(0)}
+            disabled={weekOffset === 0}
+          >
+            Deze week
+          </button>
+        </div>
+      )}
       {mode === 'maand' && (
         <div className="toolbar" aria-label="Kies maand">
           <button
@@ -5322,7 +5483,7 @@ function WeekTab({ data }: { data: PlannerData }) {
       )}
       <p className="muted">
         {mode === 'week'
-          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief nog open klussen zonder datum en van de groeilijst, afgeronde klussen van vorige week en deze week tot nu en het blok meterstanden.'
+          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief nog open klussen zonder datum en van de groeilijst, afgeronde klussen van de week ervoor en de gekozen week en het blok meterstanden. Met Vorige week en Volgende week blader je naar een andere week; printen, kopiëren en mailen gebruiken dezelfde gekozen week.'
           : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}{' '}
         Met <strong>Mail naar team</strong> zie je het overzicht opgemaakt zoals
         het printvoorbeeld; kopieer het, open je mailprogramma (alle teamleden
@@ -5390,6 +5551,7 @@ function WeekTab({ data }: { data: PlannerData }) {
               mode={mode}
               year={shownMonth.getFullYear()}
               monthIndex={shownMonth.getMonth()}
+              weekOffset={weekOffset}
               preview
               dateLabel="Verstuurd"
             />
@@ -5441,6 +5603,7 @@ function WeekTab({ data }: { data: PlannerData }) {
               mode={mode}
               year={shownMonth.getFullYear()}
               monthIndex={shownMonth.getMonth()}
+              weekOffset={weekOffset}
               preview
             />
           </div>
@@ -5451,6 +5614,7 @@ function WeekTab({ data }: { data: PlannerData }) {
         mode={mode}
         year={shownMonth.getFullYear()}
         monthIndex={shownMonth.getMonth()}
+        weekOffset={weekOffset}
       />
     </>
   );
