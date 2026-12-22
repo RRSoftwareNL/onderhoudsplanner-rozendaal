@@ -4345,7 +4345,6 @@ function buildWeekOverview(data: PlannerData): string {
   const monday = mondayOfWeek(today);
   const sunday = addDaysISO(monday, 6);
   const lastMonday = addDaysISO(monday, -7);
-  const lastSunday = addDaysISO(monday, -1);
 
   const line = (t: Task) => {
     const names = memberNames(t.id, data);
@@ -4366,11 +4365,13 @@ function buildWeekOverview(data: PlannerData): string {
   const thisWeek = data.tasks.filter(
     (t) => t.status === 'open' && t.due_date && t.due_date >= monday && t.due_date <= sunday,
   );
-  const doneLastWeek = data.tasks.filter((t) => {
-    if (t.status !== 'afgerond' || !t.completed_at) return false;
-    const doneDate = t.completed_at.slice(0, 10);
-    return doneDate >= lastMonday && doneDate <= lastSunday;
-  });
+  const doneSinceLastWeek = data.tasks
+    .filter((t) => {
+      if (t.status !== 'afgerond' || !t.completed_at) return false;
+      const doneDate = t.completed_at.slice(0, 10);
+      return doneDate >= lastMonday && doneDate <= today;
+    })
+    .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
 
   const nextDay = nextReadingDay();
   const lastDay = lastReadingDay();
@@ -4390,11 +4391,11 @@ function buildWeekOverview(data: PlannerData): string {
   lines.push('DEZE WEEK');
   lines.push(...(thisWeek.length > 0 ? thisWeek.map(line) : ['- Niets gepland deze week.']));
   lines.push('');
-  lines.push('AFGEROND VORIGE WEEK');
-  if (doneLastWeek.length === 0) {
-    lines.push('- Niets afgerond vorige week.');
+  lines.push('AFGEROND VORIGE WEEK EN DEZE WEEK TOT NU');
+  if (doneSinceLastWeek.length === 0) {
+    lines.push('- Niets afgerond vorige week en deze week tot nu.');
   } else {
-    for (const t of doneLastWeek) {
+    for (const t of doneSinceLastWeek) {
       const names = memberNames(t.id, data);
       const who = t.completed_by ?? (names.length > 0 ? names.join(', ') : 'onbekend');
       const when = t.completed_at
@@ -4562,7 +4563,7 @@ function overviewSections(
     )
     .sort(byDate);
   const doneStart = mode === 'week' ? addDaysISO(monday, -7) : monthStart;
-  const doneEnd = mode === 'week' ? addDaysISO(monday, -1) : monthEnd;
+  const doneEnd = mode === 'week' ? today : monthEnd;
   const done = data.tasks
     .filter((t) => {
       if (t.status !== 'afgerond' || !t.completed_at) return false;
@@ -4702,7 +4703,7 @@ function PrintOverview({
           </p>
           <p className="print-subtitle">
             {planned.length} gepland · {done.length} afgerond
-            {mode === 'week' ? ' vorige week' : ' deze maand'} · {late.length} te laat
+            {mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · {late.length} te laat
           </p>
         </div>
       </div>
@@ -4719,7 +4720,7 @@ function PrintOverview({
       )}
 
       <h2 className="print-section-title">
-        {mode === 'week' ? 'Afgerond vorige week' : 'Afgerond deze maand'}
+        {mode === 'week' ? 'Afgerond vorige week en deze week tot nu' : 'Afgerond deze maand'}
       </h2>
       <table className="print-table print-table-overview-done">
         <thead>
@@ -4735,7 +4736,7 @@ function PrintOverview({
             <tr>
               <td colSpan={4}>
                 {mode === 'week'
-                  ? 'Niets afgerond vorige week.'
+                  ? 'Niets afgerond vorige week en deze week tot nu.'
                   : 'Niets afgerond deze maand.'}
               </td>
             </tr>
@@ -4877,7 +4878,9 @@ function buildOverviewHtml(
   const doneRows =
     done.length === 0
       ? `<tr><td style="${cell}" colspan="4">${
-          mode === 'week' ? 'Niets afgerond vorige week.' : 'Niets afgerond deze maand.'
+          mode === 'week'
+            ? 'Niets afgerond vorige week en deze week tot nu.'
+            : 'Niets afgerond deze maand.'
         }</td></tr>`
       : done
           .map((task) => {
@@ -4916,7 +4919,7 @@ function buildOverviewHtml(
       <td style="vertical-align:top;padding:0 0 7px 0;">
         <h1 style="font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:1.1;margin:0 0 5px;color:#000000;">${escapeHtml(title)}</h1>
         <p style="margin:0 0 3px;"><strong>${escapeHtml(period)}</strong><span style="margin-left:28px;">Verstuurd: ${escapeHtml(formatDateNL(today))}</span></p>
-        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond${mode === 'week' ? ' vorige week' : ' deze maand'} · ${late.length} te laat</p>
+        <p style="margin:0 0 3px;font-size:12.5px;">${planned.length} gepland · ${done.length} afgerond${mode === 'week' ? ' vorige week en deze week tot nu' : ' deze maand'} · ${late.length} te laat</p>
       </td>
     </tr>
   </table>
@@ -4924,7 +4927,7 @@ function buildOverviewHtml(
   ${plannedTable(late, 'Niets te laat.')}
   <h2 style="${sectionTitle}">${mode === 'week' ? 'Gepland deze week' : 'Gepland deze maand'}</h2>
   ${plannedTable(planned, mode === 'week' ? 'Niets gepland deze week.' : 'Niets gepland deze maand.')}
-  <h2 style="${sectionTitle}">${mode === 'week' ? 'Afgerond vorige week' : 'Afgerond deze maand'}</h2>
+  <h2 style="${sectionTitle}">${mode === 'week' ? 'Afgerond vorige week en deze week tot nu' : 'Afgerond deze maand'}</h2>
   <table style="${table}" cellpadding="0" cellspacing="0">
     <thead><tr>
       <th style="${headCell}width:15%;">Datum</th>
@@ -5155,7 +5158,7 @@ function WeekTab({ data }: { data: PlannerData }) {
       )}
       <p className="muted">
         {mode === 'week'
-          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief afgeronde klussen van vorige week en het blok meterstanden.'
+          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief afgeronde klussen van vorige week en deze week tot nu en het blok meterstanden.'
           : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}{' '}
         Met <strong>Mail naar team</strong> zie je het overzicht opgemaakt zoals
         het printvoorbeeld; kopieer het, open je mailprogramma (alle teamleden

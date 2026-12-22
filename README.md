@@ -194,7 +194,7 @@ Gebouwd volgens het vierlagenmodel:
   links, de periode, te late en geplande klussen met datum, plek,
   teamleden en prioriteit, afgeronde klussen en het meterstandenblok.
   Het weekoverzicht bevat
-  afgeronde klussen van vorige week. Het maandoverzicht heeft een
+  afgeronde klussen van vorige week en deze week tot nu. Het maandoverzicht heeft een
   kiesbare maand (vorige/volgende), tellingen
   (gepland/afgerond/te laat), geplande en afgeronde klussen van die
   maand en het meterstandenblok met de opnamedag (1e donderdag) van
