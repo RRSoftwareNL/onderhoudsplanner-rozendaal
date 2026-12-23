@@ -5483,12 +5483,8 @@ function WeekTab({ data }: { data: PlannerData }) {
       )}
       <p className="muted">
         {mode === 'week'
-          ? 'Klaar om door te sturen of af te drukken voor het team, inclusief nog open klussen zonder datum en van de groeilijst, afgeronde klussen van de week ervoor en de gekozen week en het blok meterstanden. Met Vorige week en Volgende week blader je naar een andere week; printen, kopiëren en mailen gebruiken dezelfde gekozen week.'
-          : 'Klaar om door te sturen of af te drukken voor het team en de coördinatoren, met tellingen, geplande en afgeronde klussen van de gekozen maand en het blok meterstanden.'}{' '}
-        Met <strong>Mail naar team</strong> zie je het overzicht opgemaakt zoals
-        het printvoorbeeld; kopieer het, open je mailprogramma (alle teamleden
-        met een e-mailadres in BCC, zodat adressen niet zichtbaar zijn voor
-        elkaar) en plak het in de mail.
+          ? 'Printen, kopiëren en mailen gebruiken de gekozen week.'
+          : 'Printen, kopiëren en mailen gebruiken de gekozen maand.'}
       </p>
       <pre className="week-text">{text}</pre>
       </section>
