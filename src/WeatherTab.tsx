@@ -229,196 +229,318 @@ export default function WeatherTab() {
   const onder = dag.sunset[0];
   const lengteMin = Math.round((new Date(onder).getTime() - new Date(op).getTime()) / 60000);
 
-  const punten: string[] = [];
+  const punten: { icoon: string; kleur: string; tekst: string }[] = [];
   if (onweer)
-    punten.push(
-      'Er is kans op onweer in de komende 12 uur: buitenwerk pauzeren zodra het rommelt, en niet onder hoge bomen schuilen.',
-    );
+    punten.push({
+      icoon: '⛈',
+      kleur: '#9a6a12',
+      tekst:
+        'Er is kans op onweer in de komende 12 uur: buitenwerk pauzeren zodra het rommelt, en niet onder hoge bomen schuilen.',
+    });
   if (kansMax >= 70 || mm12 >= 5)
-    punten.push(
-      `Grote kans op regen (${rond(kansMax)}%, circa ${eenDec(mm12)} mm): nat buitenwerk, paden en gras kunnen glad zijn; schilder- en voegwerk liever uitstellen.`,
-    );
+    punten.push({
+      icoon: '☂',
+      kleur: '#b85c38',
+      tekst: `Grote kans op regen (${rond(kansMax)}%, circa ${eenDec(mm12)} mm): nat buitenwerk, paden en gras kunnen glad zijn; schilder- en voegwerk liever uitstellen.`,
+    });
   else if (kansMax >= 40)
-    punten.push(`Kans op een bui (${rond(kansMax)}%): regenjas bij de hand houden, droog werk kan tussendoor.`);
+    punten.push({
+      icoon: '☂',
+      kleur: '#b85c38',
+      tekst: `Kans op een bui (${rond(kansMax)}%): regenjas bij de hand houden, droog werk kan tussendoor.`,
+    });
   else if (kansMax >= 15)
-    punten.push(`Kleine kans op een bui (${rond(kansMax)}%): overwegend droog om buiten te werken.`);
+    punten.push({
+      icoon: '☂',
+      kleur: '#b85c38',
+      tekst: `Kleine kans op een bui (${rond(kansMax)}%): overwegend droog om buiten te werken.`,
+    });
   else
-    punten.push(
-      `Droog in de komende 12 uur (neerslagkans hooguit ${rond(kansMax)}%): goed weer voor buitenwerk.`,
-    );
+    punten.push({
+      icoon: '☀',
+      kleur: '#c9a227',
+      tekst: `Droog in de komende 12 uur (neerslagkans hooguit ${rond(kansMax)}%): goed weer voor buitenwerk.`,
+    });
   const bWind = beaufort(wind12) ?? 0;
   const bStoot = beaufort(stoot12) ?? 0;
   if (bStoot >= 8)
-    punten.push(
-      `Zware windstoten (${windTerm(stoot12, nu.wind_direction_10m)}): geen ladders of steigers, losse spullen vastzetten en oppassen voor vallende takken.`,
-    );
+    punten.push({
+      icoon: '≋',
+      kleur: '#b85c38',
+      tekst: `Zware windstoten (${windTerm(stoot12, nu.wind_direction_10m)}): geen ladders of steigers, losse spullen vastzetten en oppassen voor vallende takken.`,
+    });
   else if (bWind >= 6)
-    punten.push(
-      `Stevige wind (${windTermVol(wind12, nu.wind_direction_10m)}): voorzichtig met ladders, zeilen en licht materiaal.`,
-    );
+    punten.push({
+      icoon: '≋',
+      kleur: '#b85c38',
+      tekst: `Stevige wind (${windTermVol(wind12, nu.wind_direction_10m)}): voorzichtig met ladders, zeilen en licht materiaal.`,
+    });
   else if (bWind >= 4)
-    punten.push(
-      `Merkbare wind (${windTermVol(wind12, nu.wind_direction_10m)}): prima werkweer, alleen licht materiaal kan wegwaaien.`,
-    );
+    punten.push({
+      icoon: '≋',
+      kleur: '#5b84a8',
+      tekst: `Merkbare wind (${windTermVol(wind12, nu.wind_direction_10m)}): prima werkweer, alleen licht materiaal kan wegwaaien.`,
+    });
   else
-    punten.push(`Rustige wind (${windTermVol(wind12, nu.wind_direction_10m)}): geen belemmering voor buitenwerk.`);
+    punten.push({
+      icoon: '≋',
+      kleur: '#5b84a8',
+      tekst: `Rustige wind (${windTermVol(wind12, nu.wind_direction_10m)}): geen belemmering voor buitenwerk.`,
+    });
   if (tempMin12 <= 0)
-    punten.push(
-      `Vorst in de komende uren (tot ${rond(tempMin12)}°C): oppassen voor gladheid op paden en bruggetjes, en kwetsbare planten afdekken.`,
-    );
+    punten.push({
+      icoon: '❄',
+      kleur: '#5b84a8',
+      tekst: `Vorst in de komende uren (tot ${rond(tempMin12)}°C): oppassen voor gladheid op paden en bruggetjes, en kwetsbare planten afdekken.`,
+    });
   else if (tempMin12 <= 3)
-    punten.push(
-      `Koud (tot ${rond(tempMin12)}°C): warme kleding en handschoenen aan, kans op gladde plekken in de schaduw.`,
-    );
+    punten.push({
+      icoon: '❄',
+      kleur: '#5b84a8',
+      tekst: `Koud (tot ${rond(tempMin12)}°C): warme kleding en handschoenen aan, kans op gladde plekken in de schaduw.`,
+    });
   if (tempMax12 >= 28)
-    punten.push(
-      `Warm (tot ${rond(tempMax12)}°C): werk in de schaduw, genoeg drinken en jonge aanplant water geven.`,
-    );
-  punten.push(`Daglicht vandaag van ${tijd(op)} tot ${tijd(onder)} uur; plan buitenwerk binnen die uren.`);
+    punten.push({
+      icoon: '☀',
+      kleur: '#c9a227',
+      tekst: `Warm (tot ${rond(tempMax12)}°C): werk in de schaduw, genoeg drinken en jonge aanplant water geven.`,
+    });
+  punten.push({
+    icoon: '☀',
+    kleur: '#c9a227',
+    tekst: `Daglicht vandaag van ${tijd(op)} tot ${tijd(onder)} uur; plan buitenwerk binnen die uren.`,
+  });
+
+  const kop: React.CSSProperties = {
+    fontFamily: "Georgia, 'Times New Roman', serif",
+    fontSize: 'clamp(1.7rem, 4vw, 2.3rem)',
+    fontWeight: 600,
+    lineHeight: 1.15,
+    color: 'var(--green-dark, #14351d)',
+    margin: '1.6rem 0 0.9rem',
+  };
+  const kaart: React.CSSProperties = {
+    background: '#fff',
+    border: '1px solid var(--border, #ddd5c2)',
+    borderRadius: 20,
+    padding: '1.1rem 1.25rem',
+    boxShadow: '0 1px 3px rgba(34, 48, 31, 0.06)',
+  };
+  const adviesKaart: React.CSSProperties = {
+    ...kaart,
+    background: '#f2f5ec',
+    display: 'flex',
+    gap: '1rem',
+    alignItems: 'flex-start',
+    fontSize: '1.05rem',
+    lineHeight: 1.5,
+  };
+  const tweeKolom: React.CSSProperties = {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
+    gap: '0.9rem',
+  };
+  const label: React.CSSProperties = {
+    color: 'var(--muted, #5d6b58)',
+    fontSize: '0.95rem',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+  };
+  const waarde: React.CSSProperties = {
+    fontSize: '1.55rem',
+    fontWeight: 700,
+    lineHeight: 1.25,
+    margin: '0.35rem 0 0.25rem',
+    color: 'var(--ink, #22301f)',
+  };
+  const sub: React.CSSProperties = { color: 'var(--muted, #5d6b58)', lineHeight: 1.45 };
+
+  const metingen: { icoon: string; kleur: string; naam: string; groot: string; klein: string }[] = [
+    {
+      icoon: '≋',
+      kleur: '#5b84a8',
+      naam: 'Wind nu',
+      groot: windTerm(nu.wind_speed_10m, nu.wind_direction_10m).replace(/^./, (c) => c.toUpperCase()),
+      klein: `${rond(nu.wind_speed_10m)} km/u · vlagen ${rond(nu.wind_gusts_10m)} km/u (${beaufort(nu.wind_gusts_10m) ?? '--'} Bft)`,
+    },
+    {
+      icoon: '💧',
+      kleur: '#5b84a8',
+      naam: 'Luchtvochtigheid',
+      groot: `${rond(nu.relative_humidity_2m)}%`,
+      klein: nu.precipitation > 0 ? `Neerslag nu: ${eenDec(nu.precipitation)} mm` : 'Nu geen neerslag',
+    },
+    {
+      icoon: '◔',
+      kleur: '#5b84a8',
+      naam: 'Luchtdruk',
+      groot: `${rond(nu.pressure_msl)} hPa`,
+      klein: nuBeeld[0],
+    },
+    {
+      icoon: '🌡',
+      kleur: '#5b84a8',
+      naam: 'Voelt als',
+      groot: `${eenDec(nu.apparent_temperature)}°`,
+      klein: `Vandaag ${rond(dag.temperature_2m_min[0])}° tot ${rond(dag.temperature_2m_max[0])}°`,
+    },
+  ];
 
   return (
     <>
       {toolbar}
       {error && <p className="alert alert-error">{error}</p>}
 
-      <section className="card">
-        <h2>Nu in Rozendaal</h2>
-        <div className="weather-now">
-          <div className="weather-temp">{rond(nu.temperature_2m)}°</div>
-          <div>
-            <div className="weather-beeld">
-              {nuBeeld[1]} {nuBeeld[0]}
+      <h2 style={kop}>Voor buitenwerk vandaag</h2>
+      <div style={{ display: 'grid', gap: '0.9rem' }}>
+        {punten.map((p) => (
+          <div style={adviesKaart} key={p.tekst}>
+            <span aria-hidden="true" style={{ color: p.kleur, fontSize: '1.6rem', lineHeight: 1.2 }}>
+              {p.icoon}
+            </span>
+            <span>{p.tekst}</span>
+          </div>
+        ))}
+      </div>
+
+      <h2 style={kop}>Nu in Rozendaal</h2>
+      <div style={{ ...kaart, display: 'flex', gap: '1.25rem', alignItems: 'center', marginBottom: '0.9rem' }}>
+        <div style={{ fontSize: '3.4rem', fontWeight: 700, lineHeight: 1 }}>{rond(nu.temperature_2m)}°</div>
+        <div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 600 }}>
+            {nuBeeld[1]} {nuBeeld[0]}
+          </div>
+          <div style={sub}>Kasteel Rosendael · stand van {tijd(nu.time)} uur</div>
+        </div>
+      </div>
+      <div style={tweeKolom}>
+        {metingen.map((m) => (
+          <div style={kaart} key={m.naam}>
+            <div style={label}>
+              <span aria-hidden="true" style={{ color: m.kleur, fontSize: '1.25rem' }}>
+                {m.icoon}
+              </span>
+              {m.naam}
             </div>
-            <div className="muted weather-details">
-              Voelt als {rond(nu.apparent_temperature)}°C · vochtigheid {rond(nu.relative_humidity_2m)}% ·
-              luchtdruk {rond(nu.pressure_msl)} hPa
+            <div style={waarde}>{m.groot}</div>
+            <div style={sub}>{m.klein}</div>
+          </div>
+        ))}
+      </div>
+
+      <h2 style={kop}>Per dagdeel</h2>
+      <div style={tweeKolom}>
+        {dagdelen.map((d) => (
+          <div style={kaart} key={d.naam}>
+            <div style={{ ...label, justifyContent: 'space-between' }}>
+              <span>
+                {d.naam} · {d.van}–{d.tot} uur
+              </span>
+              <span aria-hidden="true" style={{ fontSize: '1.4rem' }}>
+                {d.b[1]}
+              </span>
+            </div>
+            <div style={waarde}>
+              {rond(Math.min(...d.temps))}°–{rond(Math.max(...d.temps))}°
+            </div>
+            <div style={sub}>
+              {d.b[0]}
               <br />
-              Wind {windTerm(nu.wind_speed_10m, nu.wind_direction_10m)} ({rond(nu.wind_speed_10m)} km/u,
-              stoten {rond(nu.wind_gusts_10m)} km/u)
-              <br />
-              Neerslag nu: {eenDec(nu.precipitation)} mm
+              Regen {rond(Math.max(...d.kansen))}% · {eenDec(d.mm)} mm · wind{' '}
+              {windTerm(d.windMax, uur.wind_direction_10m[d.windIdx])}
             </div>
           </div>
-        </div>
-      </section>
+        ))}
+      </div>
 
-      <section className="card">
-        <h2>Buitenwerk op het landgoed</h2>
-        <ul className="weather-advies">
-          {punten.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card">
-        <h2>Vandaag per dagdeel</h2>
-        <div className="weather-grid">
-          {dagdelen.map((d) => (
-            <div className="weather-cel" key={d.naam}>
-              <h3>
-                {d.naam} <span className="muted">{d.van}–{d.tot} uur</span>
-              </h3>
-              <div className="weather-groot">
-                {d.b[1]} {rond(Math.min(...d.temps))}–{rond(Math.max(...d.temps))}°C
+      <h2 style={kop}>Komende 24 uur</h2>
+      <div
+        style={{
+          display: 'grid',
+          gridAutoFlow: 'column',
+          gridAutoColumns: 'minmax(118px, 1fr)',
+          gap: '0.7rem',
+          overflowX: 'auto',
+          paddingBottom: '0.4rem',
+        }}
+      >
+        {uren.map((k) => {
+          const ub = beeld(uur.weather_code[k]);
+          return (
+            <div style={{ ...kaart, padding: '0.9rem', textAlign: 'center' }} key={uur.time[k]}>
+              <div style={sub}>{tijd(uur.time[k])}</div>
+              <div aria-hidden="true" title={ub[0]} style={{ fontSize: '1.7rem', margin: '0.3rem 0' }}>
+                {ub[1]}
               </div>
-              <p className="muted">
-                {d.b[0]}
+              <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{rond(uur.temperature_2m[k])}°</div>
+              <div style={{ ...sub, fontSize: '0.85rem' }}>
+                {rond(uur.precipitation_probability[k])}% · {eenDec(uur.precipitation[k])} mm
                 <br />
-                Neerslagkans tot {rond(Math.max(...d.kansen))}% ({eenDec(d.mm)} mm)
-                <br />
-                Wind {windTerm(d.windMax, uur.wind_direction_10m[d.windIdx])}
-              </p>
+                {windTerm(uur.wind_speed_10m[k], uur.wind_direction_10m[k])}
+              </div>
             </div>
-          ))}
-        </div>
-      </section>
+          );
+        })}
+      </div>
 
-      <section className="card">
-        <h2>Komende 24 uur</h2>
-        <div className="weather-strip">
-          {uren.map((k) => {
-            const ub = beeld(uur.weather_code[k]);
-            return (
-              <div className="weather-uur" key={uur.time[k]}>
-                <div className="muted">{tijd(uur.time[k])}</div>
-                <div className="weather-icoon" title={ub[0]}>
-                  {ub[1]}
-                </div>
-                <div className="weather-uurtemp">{rond(uur.temperature_2m[k])}°</div>
-                <div className="weather-kans">
-                  {rond(uur.precipitation_probability[k])}% · {eenDec(uur.precipitation[k])} mm
-                </div>
-                <div className="muted weather-wind">
-                  {windTerm(uur.wind_speed_10m[k], uur.wind_direction_10m[k])}
+      <h2 style={kop}>Weekvoorspelling</h2>
+      <div style={{ display: 'grid', gap: '0.7rem' }}>
+        {dag.time.map((iso, d) => {
+          const db = beeld(dag.weather_code[d]);
+          return (
+            <div
+              style={{
+                ...kaart,
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '0.5rem 1.5rem',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+              key={iso}
+            >
+              <div style={{ minWidth: 150 }}>
+                <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>{dagNaam(iso, d)}</div>
+                <div style={sub}>
+                  zon {tijd(dag.sunrise[d])}–{tijd(dag.sunset[d])}
                 </div>
               </div>
-            );
-          })}
-        </div>
-      </section>
+              <div style={{ minWidth: 170 }}>
+                {db[1]} {db[0]}
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '1.15rem' }}>
+                {rond(dag.temperature_2m_min[d])}°–{rond(dag.temperature_2m_max[d])}°
+              </div>
+              <div style={sub}>
+                Regen {rond(dag.precipitation_probability_max[d])}% · {eenDec(dag.precipitation_sum[d])} mm
+              </div>
+              <div style={sub}>
+                Wind {windTerm(dag.wind_speed_10m_max[d], dag.wind_direction_10m_dominant[d])}
+                <br />
+                stoten tot {windTerm(dag.wind_gusts_10m_max[d], dag.wind_direction_10m_dominant[d])}
+              </div>
+            </div>
+          );
+        })}
+      </div>
 
-      <section className="card">
-        <h2>Weekvoorspelling</h2>
-        <div className="table-wrap">
-          <table className="preview-table weather-week">
-            <thead>
-              <tr>
-                <th>Dag</th>
-                <th>Weer</th>
-                <th>Temperatuur</th>
-                <th>Neerslag</th>
-                <th>Wind</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dag.time.map((iso, d) => {
-                const db = beeld(dag.weather_code[d]);
-                return (
-                  <tr key={iso}>
-                    <td>
-                      {dagNaam(iso, d)}
-                      <div className="muted weather-sub">
-                        zon {tijd(dag.sunrise[d])}–{tijd(dag.sunset[d])}
-                      </div>
-                    </td>
-                    <td>
-                      {db[1]} {db[0]}
-                    </td>
-                    <td>
-                      {rond(dag.temperature_2m_min[d])}–{rond(dag.temperature_2m_max[d])}°C
-                    </td>
-                    <td>
-                      {rond(dag.precipitation_probability_max[d])}%
-                      <div className="muted weather-sub">{eenDec(dag.precipitation_sum[d])} mm</div>
-                    </td>
-                    <td>
-                      {windTerm(dag.wind_speed_10m_max[d], dag.wind_direction_10m_dominant[d])}
-                      <div className="muted weather-sub">
-                        stoten tot{' '}
-                        {windTerm(dag.wind_gusts_10m_max[d], dag.wind_direction_10m_dominant[d])}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <h2 style={kop}>Zon vandaag</h2>
+      <div style={tweeKolom}>
+        <div style={kaart}>
+          <div style={label}>🌅 Zonsopkomst</div>
+          <div style={waarde}>{tijd(op)} uur</div>
         </div>
-      </section>
-
-      <section className="card">
-        <h2>Zon vandaag</h2>
-        <div className="weather-zon">
-          <span>🌅 <strong>Zonsopkomst</strong> {tijd(op)} uur</span>
-          <span>🌇 <strong>Zonsondergang</strong> {tijd(onder)} uur</span>
-          <span>
-            🕰️ <strong>Daglengte</strong> {Math.floor(lengteMin / 60)} uur {lengteMin % 60} min
-          </span>
+        <div style={kaart}>
+          <div style={label}>🌇 Zonsondergang</div>
+          <div style={waarde}>{tijd(onder)} uur</div>
+          <div style={sub}>
+            Daglengte {Math.floor(lengteMin / 60)} uur {lengteMin % 60} min
+          </div>
         </div>
-      </section>
+      </div>
 
-      <p className="muted weather-bron">
+      <p className="muted weather-bron" style={{ marginTop: '1.4rem' }}>
         Bron:{' '}
         <a href="https://open-meteo.com/" rel="noopener" target="_blank">
           Open-Meteo
