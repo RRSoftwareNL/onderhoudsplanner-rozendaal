@@ -203,6 +203,14 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   (gepland/afgerond/te laat), geplande en afgeronde klussen van die
   maand en het meterstandenblok met de opnamedag (1e donderdag) van
   die maand.
+- **Weer**: live voorspelling voor Rozendaal via
+  [Open-Meteo](https://open-meteo.com/), opgehaald in de browser (geen
+  sleutel of database nodig): actueel weer, duiding voor buitenwerk op
+  het landgoed, vandaag per dagdeel, komende 24 uur, weekvoorspelling
+  en zonmomenten. Wind in de voorspelling staat als term met
+  windkracht in Beaufort en richting; de actuele meting toont ook
+  km/u. Ververst bij openen, daarna elke 15 minuten, en direct met de
+  knop **Vernieuwen**.
 - **Realtime**: past een teamlid iets aan, dan ziet de rest het binnen een
   seconde, zonder verversen.
 - **PWA**: op iPhone en Android op het beginscherm te zetten, als app

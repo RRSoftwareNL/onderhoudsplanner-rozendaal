@@ -41,6 +41,7 @@ import {
   parseMeterReadingsImport,
   type MeterImportPreview,
 } from './meterImport';
+import WeatherTab from './WeatherTab';
 
 // Testomgeving herkennen: expliciet via VITE_APP_ENV=test (in Vercel alleen
 // voor Preview zetten) of automatisch op elke host die niet de live planner
@@ -50,7 +51,7 @@ export const isTestEnvironment =
   import.meta.env.VITE_APP_ENV === 'test' ||
   (typeof window !== 'undefined' && window.location.hostname !== LIVE_HOSTNAME);
 
-type Tab = 'overzicht' | 'planning' | 'groeilijst' | 'meters' | 'team' | 'weekoverzicht';
+type Tab = 'overzicht' | 'planning' | 'groeilijst' | 'meters' | 'team' | 'weekoverzicht' | 'weer';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overzicht', label: 'Overzicht' },
@@ -59,6 +60,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'meters', label: 'Meterstanden' },
   { id: 'team', label: 'Team' },
   { id: 'weekoverzicht', label: 'Week / maand' },
+  { id: 'weer', label: 'Weer' },
 ];
 
 // Foutmeldingen netjes in het Nederlands, ook RLS-weigeringen van Supabase
@@ -370,7 +372,7 @@ function PrivacyFooter() {
               </button>
             </div>
             <p className="muted">
-              Laatst bijgewerkt: 21 december 2026. Dit is een praktische verklaring voor het
+              Laatst bijgewerkt: 26 december 2026. Dit is een praktische verklaring voor het
               onderhoudsteam van kasteel Rosendael, geen juridisch document.
             </p>
 
@@ -418,6 +420,12 @@ function PrivacyFooter() {
               <li>
                 <strong>GitHub</strong> bevat alleen de programmacode van de planner — geen
                 teamgegevens en geen sleutels of wachtwoorden.
+              </li>
+              <li>
+                <strong>Open-Meteo</strong> levert de weersvoorspelling in het tabblad Weer.
+                Je browser haalt die rechtstreeks op voor de vaste plek Rozendaal; er gaan
+                geen teamgegevens mee, alleen het technische verzoek zelf (zoals je
+                IP-adres).
               </li>
             </ul>
 
@@ -5725,7 +5733,7 @@ export default function App() {
             meetpunten beheren.
           </p>
         )}
-        {data.loading ? (
+        {data.loading && tab !== 'weer' ? (
           <p className="muted">Planning laden…</p>
         ) : (
           <>
@@ -5735,6 +5743,7 @@ export default function App() {
             {tab === 'meters' && <MetersTab data={data} session={session} />}
             {tab === 'team' && <TeamTab data={data} session={session} />}
             {tab === 'weekoverzicht' && <WeekTab data={data} />}
+            {tab === 'weer' && <WeatherTab />}
           </>
         )}
       </main>
