@@ -235,6 +235,22 @@ alter table public.meter_points
 alter table public.meter_points
   add column if not exists sleutelkleur text;
 
+-- Jaarlijst GLK: zie supabase/jaarlijst.sql (secties, volgorde en de
+-- 2026-standen uit het GLK-bestand staan alleen in dat script).
+alter table public.meter_points
+  add column if not exists jaarlijst_sectie text,
+  add column if not exists jaarlijst_volgorde integer,
+  add column if not exists jaarlijst_naam text,
+  add column if not exists jaarlijst_soort text,
+  add column if not exists jaarlijst_subsoort text,
+  add column if not exists jaarlijst_meternummer text;
+alter table public.meter_readings
+  add column if not exists meter_point_id uuid references public.meter_points(id) on delete set null,
+  add column if not exists waarde_tekst text;
+create unique index if not exists meter_readings_punt_datum_idx
+  on public.meter_readings (meter_point_id, reading_date)
+  where meter_point_id is not null;
+
 create index if not exists tasks_due_date_idx on public.tasks (due_date);
 create index if not exists tasks_status_idx on public.tasks (status);
 create index if not exists task_assignees_member_idx

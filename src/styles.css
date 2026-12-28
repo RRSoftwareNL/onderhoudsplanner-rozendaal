@@ -1096,3 +1096,42 @@ code {
     display: none;
   }
 }
+
+
+/* Jaarlijst GLK: grote invoervelden voor telefoon/tablet tijdens de ronde. */
+.jaarlijst-sectie {
+  margin: 18px 0 8px;
+  color: var(--green-dark);
+}
+.jaarlijst-rij {
+  display: grid;
+  grid-template-columns: 1fr 130px auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.jaarlijst-rij input {
+  font: inherit;
+  font-size: 1.1rem;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: 100%;
+  text-align: center;
+}
+.jaarlijst-acties {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #fff;
+  padding: 12px 0 4px;
+  margin-top: 14px;
+}
+@media (max-width: 640px) {
+  .jaarlijst-rij {
+    grid-template-columns: 1fr 110px auto;
+  }
+}

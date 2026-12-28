@@ -42,6 +42,7 @@ import {
   type MeterImportPreview,
 } from './meterImport';
 import WeatherTab from './WeatherTab';
+import JaarlijstSection from './JaarlijstSection';
 
 // Testomgeving herkennen: expliciet via VITE_APP_ENV=test (in Vercel alleen
 // voor Preview zetten) of automatisch op elke host die niet de live planner
@@ -3395,6 +3396,13 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         <LatestReadings data={data} />
       </section>
 
+      <JaarlijstSection
+        readings={data.readings}
+        meterPoints={data.meterPoints}
+        session={session}
+        reload={data.reload}
+      />
+
       <MeterstandenImportSection data={data} session={session} />
 
       <MeetpuntenSection data={data} />
@@ -3568,7 +3576,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
                           ]
                             .filter(Boolean)
                             .join(' · ')
-                        : `${formatNumberNL(r.value)} ${METER_UNITS[r.kind]}${consumption}`}
+                        : `${r.waarde_tekst ?? formatNumberNL(r.value)} ${r.waarde_tekst ? '' : METER_UNITS[r.kind]}${consumption}`}
                       {r.recorded_by ? ` · door ${r.recorded_by}` : ''}
                       {r.notes ? ` · ${r.notes}` : ''}
                     </span>

@@ -112,7 +112,15 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   meters en tappunten te lopen, met per meetpunt het sleutelnummer en de
   sleutelkleur van de toegangsruimte/meterkast en de vorige stand erbij
   als die bekend is.
-  Bestaande standen importeer je met **Importeer meterstanden uit Excel**
+  **Jaarlijst meterstanden (GLK)**: bovenaan het tabblad Meterstanden staat de
+jaarlijst in het format van de facilitaire afdeling van GLK
+(Noordvleugel/Kasteel/Orangerie/Kerk, 83 regels). Invoer per maand op
+telefoon/tablet (x of ?? mag), export als
+`Rosendael_meterstanden_jaarlijst_JJJJ.xlsx` in hetzelfde format; de lijst
+groeit elke maand verder. Eenmalig aanzetten met `supabase/jaarlijst.sql`
+(zet ook de standen van 2026 klaar).
+
+Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   (.xlsx of .csv, eerste werkblad). Drie indelingen worden herkend:
   **lang** (kolommen Datum, Soort, Plek, Stand, eventueel Eenheid,
   Opgenomen door en Notities), **breed** (datums in de eerste kolom, per

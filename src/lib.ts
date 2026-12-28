@@ -84,6 +84,13 @@ export interface MeterPoint {
   sleutelkleur: string | null;
   notities: string | null;
   actief: boolean;
+  // Jaarlijst GLK (supabase/jaarlijst.sql); ontbreekt tot dat script draait.
+  jaarlijst_sectie?: string | null;
+  jaarlijst_volgorde?: number | null;
+  jaarlijst_naam?: string | null;
+  jaarlijst_soort?: string | null;
+  jaarlijst_subsoort?: string | null;
+  jaarlijst_meternummer?: string | null;
 }
 
 export interface MeterReading {
@@ -97,6 +104,9 @@ export interface MeterReading {
   water_temperature_c: number | null;
   recorded_by: string | null;
   notes: string | null;
+  meter_point_id?: string | null;
+  // Tekstwaarde uit de jaarlijst, bijv. x of ?? (geen getal gemeten).
+  waarde_tekst?: string | null;
 }
 
 export const RECURRENCE_LABELS: Record<Recurrence, string> = {
