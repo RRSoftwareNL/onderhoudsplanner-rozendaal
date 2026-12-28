@@ -218,7 +218,10 @@ Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   en zonmomenten. Wind in de voorspelling staat als term met
   windkracht in Beaufort en richting; de actuele meting toont ook
   km/u. Ververst bij openen, daarna elke 15 minuten, en direct met de
-  knop **Vernieuwen**.
+  knop **Vernieuwen**. In hetzelfde tabblad staat ook de officiële
+  [Windy.com](https://www.windy.com/)-kaart rond Kasteel Rosendael, met
+  laagknoppen **Wind**, **Regen** en **Temperatuur**; die laadt alleen
+  als het tabblad Weer open is.
 - **Realtime**: past een teamlid iets aan, dan ziet de rest het binnen een
   seconde, zonder verversen.
 - **PWA**: op iPhone en Android op het beginscherm te zetten, als app
@@ -484,10 +487,12 @@ verklaring voor het team, geen juridisch document.
   en sleutelkleuren).
   Alleen voor de planning van het onderhoudsteam; geen verkoop, geen
   advertenties.
-- **Cookies**: alleen functionele cookies en/of functionele
-  browseropslag (localStorage) om in te loggen en de sessie te bewaren.
-  Geen tracking-, analyse- of advertentiecookies en geen profielvorming;
-  daarom is geen toestemmingsbanner nodig. Wie deze functionele opslag
+- **Cookies**: de planner zelf gebruikt alleen functionele cookies
+  en/of functionele browseropslag (localStorage) om in te loggen, de
+  sessie te bewaren en de gekozen Windy-laag te onthouden. Geen
+  tracking-, analyse- of advertentiecookies van de planner en geen
+  profielvorming. Alleen de Windy-kaart kan eigen cookies zetten zodra
+  het tabblad Weer wordt geopend. Wie deze functionele opslag
   blokkeert of verwijdert, kan niet inloggen of ingelogd blijven.
 - **Wie kan erbij**: alleen ingelogde teamleden zien alles; alleen
   beheerders beheren teamleden en meetpunten.
@@ -503,6 +508,10 @@ verklaring voor het team, geen juridisch document.
 - **GitHub** bevat alleen de programmacode: geen teamgegevens, geen
   sleutels of wachtwoorden. De repository privé zetten is netter, zodat
   ook de code niet openbaar is.
+- **Open-Meteo en Windy.com** leveren alleen het weer in het tabblad
+  Weer, opgehaald in de browser voor de vaste plek Rozendaal. Er gaan
+  geen teamgegevens mee. De Windy-kaart laadt alleen als dat tabblad
+  open is; Windy ontvangt dan het IP-adres en kan eigen cookies zetten.
 - **Bewaartermijn en rechten**: gegevens blijven zolang ze nodig zijn
   voor de planning en de historie. Inzage, correctie of verwijdering
   vraagt een teamlid aan een beheerder of coördinator; die verwijdert

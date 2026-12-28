@@ -373,7 +373,7 @@ function PrivacyFooter() {
               </button>
             </div>
             <p className="muted">
-              Laatst bijgewerkt: 26 december 2026. Dit is een praktische verklaring voor het
+              Laatst bijgewerkt: 28 december 2026. Dit is een praktische verklaring voor het
               onderhoudsteam van kasteel Rosendael, geen juridisch document.
             </p>
 
@@ -428,6 +428,11 @@ function PrivacyFooter() {
                 geen teamgegevens mee, alleen het technische verzoek zelf (zoals je
                 IP-adres).
               </li>
+              <li>
+                <strong>Windy.com</strong> levert de interactieve weerkaart in het tabblad
+                Weer. Die kaart laadt alleen als je dat tabblad opent. Windy ontvangt dan
+                je IP-adres en kan eigen cookies zetten; er gaan geen teamgegevens mee.
+              </li>
             </ul>
 
             <h3>Hoe lang bewaren we ze?</h3>
@@ -446,11 +451,12 @@ function PrivacyFooter() {
 
             <h3>Cookies en browseropslag</h3>
             <p>
-              De planner gebruikt alleen functionele cookies en/of functionele opslag in je
-              browser (localStorage) die nodig zijn om in te loggen, je sessie te bewaren en
-              de planner veilig te laten werken. Er zijn geen tracking-, analyse- of
-              advertentiecookies en er wordt geen profiel van je gemaakt. Daarom is er geen
-              toestemmingsbanner nodig. Blokkeer of verwijder je deze functionele cookies of
+              De planner zelf gebruikt alleen functionele cookies en/of functionele opslag
+              in je browser (localStorage) die nodig zijn om in te loggen, je sessie te
+              bewaren, de planner veilig te laten werken en je gekozen Windy-laag te
+              onthouden. De planner zet geen tracking-, analyse- of advertentiecookies en
+              maakt geen profiel van je. Alleen de Windy-kaart in het tabblad Weer kan,
+              zodra je dat tabblad opent, eigen cookies van Windy zetten. Blokkeer of verwijder je deze functionele cookies of
               browseropslag, dan kun je niet inloggen of ingelogd blijven en werkt de planner
               niet goed; je wordt dan uitgelogd of komt niet verder dan het inlogscherm.
             </p>

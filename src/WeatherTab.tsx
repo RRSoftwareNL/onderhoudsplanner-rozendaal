@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// Weer voor kasteel Rosendael: live voorspelling voor Rozendaal via
+// Weer voor Kasteel Rosendael: live voorspelling voor Rozendaal via
 // Open-Meteo, opgehaald in de browser. Geen database, geen sleutel nodig.
+// Daarnaast de officiële Windy-embed (alleen in dit tabblad geladen).
 
 const API_URL =
   'https://api.open-meteo.com/v1/forecast?latitude=52.01&longitude=5.96' +
@@ -119,6 +120,120 @@ function dagNaam(iso: string, index: number): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+type WindyLaag = 'wind' | 'rain' | 'temp';
+const WINDY_LAGEN: { id: WindyLaag; naam: string }[] = [
+  { id: 'wind', naam: 'Wind' },
+  { id: 'rain', naam: 'Regen' },
+  { id: 'temp', naam: 'Temperatuur' },
+];
+
+function windyUrl(laag: WindyLaag): string {
+  const q = new URLSearchParams({
+    type: 'map',
+    location: 'coordinates',
+    metricRain: 'mm',
+    metricTemp: '°C',
+    metricWind: 'default',
+    zoom: '7',
+    overlay: laag,
+    product: 'ecmwf',
+    level: 'surface',
+    lat: '52.01',
+    lon: '5.96',
+    detailLat: '52.01',
+    detailLon: '5.96',
+    marker: 'true',
+    message: 'true',
+  });
+  return `https://embed.windy.com/embed.html?${q.toString()}`;
+}
+
+function WindyKaart({ kop, kaart, sub }: { kop: React.CSSProperties; kaart: React.CSSProperties; sub: React.CSSProperties }) {
+  const [laag, setLaag] = useState<WindyLaag>(() => {
+    try {
+      const bewaard = window.localStorage.getItem('rosendael-windy-laag');
+      return bewaard === 'rain' || bewaard === 'temp' ? bewaard : 'wind';
+    } catch {
+      return 'wind';
+    }
+  });
+  const [geladen, setGeladen] = useState(false);
+
+  function kiesLaag(nieuweLaag: WindyLaag) {
+    setLaag(nieuweLaag);
+    setGeladen(false);
+    try {
+      window.localStorage.setItem('rosendael-windy-laag', nieuweLaag);
+    } catch {
+      // Opslag is alleen gemak; de kaart werkt ook zonder.
+    }
+  }
+
+  return (
+    <>
+      <h2 style={kop}>Windy-kaart rond Kasteel Rosendael</h2>
+      <div style={kaart}>
+        <p style={{ ...sub, marginTop: 0 }}>
+          Interactieve kaart van{' '}
+          <a href="https://www.windy.com/" target="_blank" rel="noopener">
+            Windy.com
+          </a>{' '}
+          met de verwachting voor wind, regen en temperatuur rond Rozendaal. Kies een laag, sleep
+          de kaart en gebruik de tijdschuif onderin om vooruit te kijken.
+        </p>
+        <div role="group" aria-label="Windy-laag" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.8rem' }}>
+          {WINDY_LAGEN.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              className={laag === l.id ? 'btn btn-primary' : 'btn'}
+              aria-pressed={laag === l.id}
+              onClick={() => kiesLaag(l.id)}
+            >
+              {l.naam}
+            </button>
+          ))}
+        </div>
+        <iframe
+          key={laag}
+          title="Windy-kaart met wind, regen en temperatuur rond Kasteel Rosendael"
+          src={windyUrl(laag)}
+          loading="lazy"
+          allowFullScreen
+          onLoad={() => setGeladen(true)}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 'min(70vh, 560px)',
+            minHeight: 380,
+            border: '1px solid var(--border, #ddd5c2)',
+            borderRadius: 12,
+            background: '#dcebf5',
+          }}
+        />
+        <p style={{ ...sub, marginBottom: 0 }}>
+          {geladen ? 'Windy-kaart geladen. ' : 'Windy-kaart laden… '}
+          Bron:{' '}
+          <a href="https://www.windy.com/" target="_blank" rel="noopener">
+            Windy.com
+          </a>{' '}
+          (officiële embed; het Windy-logo blijft zichtbaar in de kaart). De kaart laadt alleen
+          als het tabblad Weer open is. Windy ontvangt dan je IP-adres en kan eigen cookies
+          zetten; er gaan geen teamgegevens mee. Laadt de kaart niet, open hem dan rechtstreeks:{' '}
+          <a
+            href={`https://www.windy.com/?52.01,5.96,7,i:${laag}`}
+            target="_blank"
+            rel="noopener"
+          >
+            Windy rond Kasteel Rosendael
+          </a>
+          .
+        </p>
+      </div>
+    </>
+  );
+}
+
 export default function WeatherTab() {
   const [data, setData] = useState<WeatherData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -171,6 +286,11 @@ export default function WeatherTab() {
       <>
         {toolbar}
         {error ? <p className="alert alert-error">{error}</p> : <p className="muted">Even geduld…</p>}
+        <WindyKaart
+          kop={{ fontFamily: "Georgia, 'Times New Roman', serif", fontSize: '1.7rem', margin: '1.6rem 0 0.9rem' }}
+          kaart={{ background: '#fff', border: '1px solid var(--border, #ddd5c2)', borderRadius: 20, padding: '1.1rem 1.25rem' }}
+          sub={{ color: 'var(--muted, #5d6b58)', lineHeight: 1.45 }}
+        />
       </>
     );
   }
@@ -484,6 +604,8 @@ export default function WeatherTab() {
         })}
       </div>
 
+      <WindyKaart kop={kop} kaart={kaart} sub={sub} />
+
       <h2 style={kop}>Weekvoorspelling</h2>
       <div style={{ display: 'grid', gap: '0.7rem' }}>
         {dag.time.map((iso, d) => {
@@ -545,7 +667,8 @@ export default function WeatherTab() {
         <a href="https://open-meteo.com/" rel="noopener" target="_blank">
           Open-Meteo
         </a>{' '}
-        (voorspelling voor Rozendaal, circa 52,01° NB, 5,96° OL). Wind in de voorspelling staat als
+        (voorspelling voor Rozendaal, circa 52,01° NB, 5,96° OL) en Windy.com voor de kaart
+        hierboven. Wind in de voorspelling staat als
         term met windkracht in Beaufort en richting; de actuele meting toont ook km/u. Dit is een
         voorspelling, geen meting op het landgoed zelf.
       </p>
