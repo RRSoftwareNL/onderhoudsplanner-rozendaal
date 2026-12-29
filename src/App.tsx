@@ -2343,7 +2343,7 @@ function rowsToImport(rows: unknown[][], existing: MeterPoint[]): Omit<ImportPre
   const notitiesCol = column('notities');
   if (soortCol < 0 || plekCol < 0) {
     errors.push(
-      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities (zie Voorbeeld-Excel).',
+      'Kolommen "Soort" en "Plek" niet gevonden in de eerste rij. Gebruik koppen als Soort, Plek, Eenheid, Norm, Sleutelnummer, Sleutelkleur, Notities.',
     );
     return { points: [], skipped: rows.length - 1, errors, duplicates: 0 };
   }
@@ -2512,35 +2512,6 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
     }
   }
 
-  async function downloadExample() {
-    setError(null);
-    try {
-      const { default: writeXlsxFile } = await import('write-excel-file/browser');
-      const headers = ['Soort', 'Plek', 'Eenheid', 'Norm', 'Sleutelnummer', 'Sleutelkleur', 'Notities'];
-      const examples: string[][] = [
-        ['gas', 'Technische ruimte — hoofdmeter gas', 'm³', '', '12', 'rood', 'Meterstand opnemen'],
-        ['elektriciteit', 'Technische ruimte — hoofdmeter totaal', 'kWh', '', '12', 'rood', ''],
-        ['water', 'Technische ruimte — hoofdmeter water', 'm³', '', '12', 'rood', ''],
-        ['warmte', 'Technische ruimte — warmtemeter', 'GJ', '', '12', 'rood', 'Stadsverwarming'],
-        ['legionella', 'Hoofdgebouw — keuken warmwaterkraan', '°C', 'warm ≥ 55 °C', '', '', '5 minuten doorspoelen'],
-        ['legionella', 'Hoofdgebouw — douche kleedruimte', '°C', 'warm ≥ 55 °C', '', '', ''],
-        ['legionella', 'Oranjerie — tappunt koud', '°C', 'koud ≤ 20 °C', '7', 'blauw', ''],
-        ['temperatuur', 'Oranjerie — ruimtetemperatuur', '°C', '', '', '', ''],
-      ];
-      await writeXlsxFile(
-        [
-          headers.map((h) => ({ value: h, fontWeight: 'bold' as const, backgroundColor: '#eef3ea' })),
-          ...examples,
-        ],
-        {
-          sheet: 'Meetpunten',
-          columns: [{ width: 18 }, { width: 48 }, { width: 12 }, { width: 18 }, { width: 16 }, { width: 16 }, { width: 32 }],
-        },
-      ).toFile('voorbeeld-meetpunten-kasteel-rozendaal.xlsx');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Voorbeeld downloaden mislukt.');
-    }
-  }
 
   const kinds = Object.keys(METER_LABELS) as MeterKind[];
   return (
@@ -2549,8 +2520,8 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       <p className="muted">
         De vaste opnameplekken van het kasteel: meters, legionella-controleplekken en
         temperatuurplekken. Deze lijst bepaalt de printbare opnamelijst en de keuzelijst bij
-        het invoeren van een opname. Staan er nog geen meetpunten in de database, dan gebruikt
-        de planner de standaardlijst van 23 punten.
+        het invoeren van een opname. De jaarlijst van Kasteel Rosendael telt 83 meetpunten;
+        het actuele aantal in de database staat hieronder.
       </p>
       {data.meterPointsMissing && (
         <p className="alert alert-warn">
@@ -2582,9 +2553,6 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
             />
           </label>
         )}
-        <button type="button" className="btn" onClick={downloadExample}>
-          Voorbeeld-Excel
-        </button>
         <span className="muted">
           {data.meterPoints.length} meetpunten in de database (
           {data.meterPoints.filter((p) => p.actief).length} actief)
@@ -2744,7 +2712,7 @@ function MeetpuntenSection({ data }: { data: PlannerData }) {
       {data.meterPoints.length === 0 ? (
         <p className="muted">
           Nog geen meetpunten in de database. Importeer je Excel-lijst of voeg punten handmatig
-          toe; tot die tijd werkt de standaardlijst van 23 punten.
+          toe; tot die tijd werkt een korte standaardlijst.
         </p>
       ) : (
         kinds.map((k) => {
@@ -2971,60 +2939,6 @@ function MeterstandenImportSection({
     }
   }
 
-  async function downloadExample() {
-    setError(null);
-    try {
-      const { default: writeXlsxFile } = await import('write-excel-file/browser');
-      const headers = [
-        'Datum',
-        'Soort',
-        'Plek',
-        'Stand',
-        'Eenheid',
-        'Opgenomen door',
-        'Notities',
-      ];
-      const examples: (string | number | Date)[][] = [
-        [new Date(2026, 11, 3), 'gas', 'Technische ruimte — hoofdmeter gas', 12345.6, 'm³', 'Rob', ''],
-        [new Date(2027, 0, 7), 'gas', 'Technische ruimte — hoofdmeter gas', 12400.0, 'm³', 'Rob', ''],
-        [new Date(2027, 0, 7), 'elektriciteit', 'Technische ruimte — hoofdmeter totaal', 98765, 'kWh', 'Rob', ''],
-        [new Date(2027, 0, 7), 'water', 'Technische ruimte — hoofdmeter water', 456.7, 'm³', 'Rob', ''],
-        [new Date(2027, 0, 7), 'warmte', 'Technische ruimte — warmtemeter', 123.4, 'GJ', 'Rob', ''],
-        [new Date(2027, 0, 7), 'legionella', 'Hoofdgebouw — keuken warmwaterkraan', 61.0, '°C', 'Rob', '5 minuten doorgespoeld'],
-        [new Date(2027, 0, 7), 'temperatuur', 'Oranjerie — ruimtetemperatuur', 18.5, '°C', 'Rob', ''],
-      ];
-      await writeXlsxFile(
-        [
-          headers.map((h) => ({
-            value: h,
-            fontWeight: 'bold' as const,
-            backgroundColor: '#eef3ea',
-          })),
-          ...examples.map((row) =>
-            row.map((cell) =>
-              cell instanceof Date
-                ? { value: cell, type: Date, format: 'dd-mm-yyyy' }
-                : cell,
-            ),
-          ),
-        ],
-        {
-          sheet: 'Meterstanden',
-          columns: [
-            { width: 12 },
-            { width: 16 },
-            { width: 48 },
-            { width: 14 },
-            { width: 10 },
-            { width: 16 },
-            { width: 28 },
-          ],
-        },
-      ).toFile('voorbeeld-meterstanden-kasteel-rozendaal.xlsx');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Voorbeeld downloaden mislukt.');
-    }
-  }
 
   const kinds = Object.keys(METER_LABELS) as MeterKind[];
   return (
@@ -3055,9 +2969,6 @@ function MeterstandenImportSection({
             }}
           />
         </label>
-        <button type="button" className="btn" onClick={downloadExample}>
-          Voorbeeld-Excel standen
-        </button>
       </div>
       {preview && (
         <div className="import-preview">

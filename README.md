@@ -133,8 +133,7 @@ Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   een voorbeeld met aantal, periode, soorten, overgeslagen rijen/cellen en
   duplicaten (zelfde soort + plek + datum worden overgeslagen); pas na
   bevestiging wordt er geïmporteerd. Ontbrekende meetpunten worden
-  automatisch aangemaakt. Met **Voorbeeld-Excel standen** download je een
-  voorbeeld in lang formaat.
+  automatisch aangemaakt.
 - **Meetpunten**: de vaste opnameplekken (meters, legionella-
   controleplekken, temperatuurplekken) beheer je in het tabblad
   Meterstanden, handmatig of via **Importeer meetpunten uit Excel**
@@ -153,10 +152,10 @@ Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   of temperatuur. De app toont eerst een voorbeeld met herkende en
   overgeslagen rijen; pas na bevestiging wordt er geïmporteerd.
   Bestaande punten (zelfde soort + plek) worden bijgewerkt, nooit
-  dubbel toegevoegd. Met **Voorbeeld-Excel** download je een leeg
-  voorbeeld met de juiste kolommen. De printbare opnamelijst en de
-  keuzelijst bij het invoeren gebruiken de meetpunten uit de database;
-  staan er nog geen in, dan geldt de standaardlijst van 23 punten.
+  dubbel toegevoegd. De printbare opnamelijst en de
+  keuzelijst bij het invoeren gebruiken de meetpunten uit de database
+  (de jaarlijst van Kasteel Rosendael telt 83 punten); staan er nog
+  geen in, dan geldt een korte standaardlijst.
   Bestaande Supabase-projecten draaien eenmalig
   [`supabase/meetpunten.sql`](supabase/meetpunten.sql) in de SQL Editor
   om de meetpunten-tabel aan te maken (nieuwe installs krijgen hem al

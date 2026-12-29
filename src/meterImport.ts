@@ -836,7 +836,7 @@ export function parseMeterReadingsImport(
       skipped: Math.max(0, rows.length - 1),
       emptyCells: 0,
       errors: [
-        'Indeling niet herkend. Gebruik bijvoorbeeld koppen Datum, Soort, Plek, Stand; of datums in de eerste kolom met meetpunten als koppen; of meetpunten als rijen met maanden (jan-26) als koppen. Zie Voorbeeld-Excel standen.',
+        'Indeling niet herkend. Gebruik bijvoorbeeld koppen Datum, Soort, Plek, Stand; of datums in de eerste kolom met meetpunten als koppen; of meetpunten als rijen met maanden (jan-26) als koppen.',
       ],
       period: null,
       kindCounts: {},
