@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import {
@@ -199,15 +200,25 @@ export default function JaarlijstSection({
   }, [readings]);
 
   function printList() {
+    // Liggend afdwingen: Chrome negeert benoemde @page-regels, dus een
+    // tijdelijke @page-regel die de staande standaard overschrijft.
+    const style = document.createElement('style');
+    style.textContent = '@page { size: A4 landscape; margin: 9mm; }';
+    document.head.appendChild(style);
     document.body.classList.add('print-jaarlijst');
+    const mq = window.matchMedia('print');
     const cleanup = () => {
       document.body.classList.remove('print-jaarlijst');
+      style.remove();
       window.removeEventListener('afterprint', cleanup);
+      mq.removeEventListener?.('change', onChange);
     };
+    const onChange = (e: MediaQueryListEvent) => { if (!e.matches) cleanup(); };
     window.addEventListener('afterprint', cleanup);
+    mq.addEventListener?.('change', onChange);
+    // Niet met een timer opruimen: het printvoorbeeld blijft open staan
+    // en zou dan leeg/staand worden (bug 29 december).
     window.print();
-    // Terugval als afterprint niet vuurt (sommige mobiele browsers).
-    window.setTimeout(cleanup, 1000);
   }
 
   async function save() {
@@ -470,12 +481,15 @@ export default function JaarlijstSection({
       <p className="muted">
         De printlijst volgt het jaar en de maand die je bovenaan kiest, met sleutel en
         kleur en de vorige stand erbij; hij wordt uit de app gemaakt, dus er hoeft geen
-        los bestand voor te worden geüpload. Kies in het
-        printvenster A4 liggend als dat niet vanzelf gebeurt.
+        los bestand voor te worden geüpload. Het printvenster opent liggend;
+        kies daar bij Kleur voor Kleur (niet Zwart-wit) voor de sleutelkleuren.
       </p>
     </section>
-    <PrintJaarlijst points={points} readings={readings} year={year} month={month}
-      date={date} recordedBy={recordedBy} />
+    {createPortal(
+      <PrintJaarlijst points={points} readings={readings} year={year} month={month}
+        date={date} recordedBy={recordedBy} />,
+      document.body,
+    )}
     </>
   );
 }

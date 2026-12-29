@@ -1154,6 +1154,15 @@ code {
     display: block !important;
     page: jaarlijst;
     font-size: 9.5pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  body.print-jaarlijst .print-jaarlijst-sheet * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  body.print-jaarlijst .print-jaarlijst-sheet .print-logo {
+    filter: none;
   }
   .print-table-jaarlijst th:nth-child(1) { width: 27%; }
   .print-table-jaarlijst th:nth-child(2) { width: 13%; }
