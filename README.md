@@ -117,7 +117,7 @@ jaarlijst in het format van de facilitaire afdeling van GLK
 (Noordvleugel/Kasteel/Orangerie/Kerk, 83 regels). Invoer per maand op
 telefoon/tablet (x of ?? mag), met sleutel en kleur uit de maandlijst 2027 bij de opnameregels (eenmalig `supabase/sleutels-jaarlijst.sql`; GLK-export zonder sleutels), export als
 `Rosendael_meterstanden_jaarlijst_JJJJ.xlsx` in hetzelfde format; de lijst
-groeit elke maand verder. Met **Print printlijst (met sleutels)** print je dezelfde 83 regels als printlijst (A4 liggend, met sleutel/kleur, vorige stand en lege invulkolom); die wordt uit de app-data gemaakt, er hoeft geen los bestand te worden geüpload. Eenmalig aanzetten met `supabase/jaarlijst.sql`
+groeit elke maand verder. Met **Print printlijst JJJJ (met sleutels)** print je dezelfde 83 regels als printlijst voor het bovenaan gekozen jaar en de gekozen maand (A4 liggend, met sleutel/kleur, vorige stand en lege invulkolom); die wordt uit de app-data gemaakt, er hoeft geen los bestand te worden geüpload. Eenmalig aanzetten met `supabase/jaarlijst.sql`
 (zet ook de standen van 2026 klaar).
 
 Bestaande standen importeer je met **Importeer meterstanden uit Excel**

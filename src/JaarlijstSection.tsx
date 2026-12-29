@@ -464,12 +464,13 @@ export default function JaarlijstSection({
           {exporting ? 'Bezig…' : `Exporteer jaarlijst ${year} (GLK-format)`}
         </button>
         <button type="button" className="btn" onClick={printList}>
-          Print printlijst (met sleutels)
+          {`Print printlijst ${year} (met sleutels)`}
         </button>
       </div>
       <p className="muted">
-        De printlijst wordt uit de app gemaakt, met sleutel en kleur en de vorige stand
-        erbij; daar hoeft geen los bestand voor te worden geüpload. Kies in het
+        De printlijst volgt het jaar en de maand die je bovenaan kiest, met sleutel en
+        kleur en de vorige stand erbij; hij wordt uit de app gemaakt, dus er hoeft geen
+        los bestand voor te worden geüpload. Kies in het
         printvenster A4 liggend als dat niet vanzelf gebeurt.
       </p>
     </section>
