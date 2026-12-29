@@ -1140,19 +1140,26 @@ code {
    Zonder body.print-jaarlijst blijft dit blad ook op papier verborgen,
    zodat de oude Print opnamelijst niet dubbel print. */
 @media print {
-  @page jaarlijst {
-    size: A4 landscape;
-    margin: 9mm;
-  }
   .print-jaarlijst-sheet {
     display: none !important;
   }
-  body.print-jaarlijst .print-sheet:not(.print-jaarlijst-sheet) {
+  /* Alleen de printlijst zelf op papier. Het lege app-blok (#root) ervoor
+     weghalen én geen benoemde @page gebruiken: die combinatie gaf in
+     Chrome een blanco eerste vel, waarna de lijst pas op vel 2 begon.
+     Liggend komt van de tijdelijke @page-regel in printList(). */
+  body.print-jaarlijst {
+    margin: 0;
+    padding: 0;
+  }
+  body.print-jaarlijst > *:not(.print-jaarlijst-sheet) {
     display: none !important;
   }
   body.print-jaarlijst .print-jaarlijst-sheet {
     display: block !important;
-    page: jaarlijst;
+    margin: 0;
+    padding: 0;
+    break-before: avoid;
+    page-break-before: avoid;
     font-size: 9.5pt;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
