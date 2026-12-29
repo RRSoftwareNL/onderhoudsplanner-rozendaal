@@ -1135,3 +1135,50 @@ code {
     grid-template-columns: 1fr 110px auto;
   }
 }
+
+/* Jaarlijst-printlijst met sleutels: alleen printen via de eigen knop.
+   Zonder body.print-jaarlijst blijft dit blad ook op papier verborgen,
+   zodat de oude Print opnamelijst niet dubbel print. */
+@media print {
+  @page jaarlijst {
+    size: A4 landscape;
+    margin: 9mm;
+  }
+  .print-jaarlijst-sheet {
+    display: none !important;
+  }
+  body.print-jaarlijst .print-sheet:not(.print-jaarlijst-sheet) {
+    display: none !important;
+  }
+  body.print-jaarlijst .print-jaarlijst-sheet {
+    display: block !important;
+    page: jaarlijst;
+    font-size: 9.5pt;
+  }
+  .print-table-jaarlijst th:nth-child(1) { width: 27%; }
+  .print-table-jaarlijst th:nth-child(2) { width: 13%; }
+  .print-table-jaarlijst th:nth-child(3) { width: 10%; }
+  .print-table-jaarlijst th:nth-child(4) { width: 20%; }
+  .print-table-jaarlijst th:nth-child(5) { width: 10%; }
+  .print-table-jaarlijst th:nth-child(6) { width: 9%; }
+  .print-table-jaarlijst th:nth-child(7) { width: 11%; }
+  .print-table-jaarlijst tbody tr { height: 26px; }
+  .print-table-jaarlijst .print-invul {
+    background: #fffde7;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-jaarlijst-sectie td {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-jaarlijst-sheet .key-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid #555;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

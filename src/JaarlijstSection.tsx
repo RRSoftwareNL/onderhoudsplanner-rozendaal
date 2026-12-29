@@ -58,6 +58,93 @@ function cellText(r: MeterReading | undefined): string {
   return r.value === null ? '' : String(r.value).replace('.', ',');
 }
 
+
+// Printlijst met sleutels: wordt uit de app-data opgebouwd (geen los bestand
+// nodig). Alleen zichtbaar op papier als via de printknop wordt geprint;
+// zie body.print-jaarlijst in styles.css.
+function PrintJaarlijst({
+  points, readings, year, month, date, recordedBy,
+}: {
+  points: MeterPoint[]; readings: MeterReading[]; year: number; month: number;
+  date: string; recordedBy: string;
+}) {
+  const prevYear = month === 0 ? year - 1 : year;
+  const prevMonth = month === 0 ? 11 : month - 1;
+  return (
+    <section className="print-sheet print-jaarlijst-sheet" aria-hidden="true">
+      <div className="print-header">
+        <img className="print-logo" src="/logo-geldersch-landschap-kasteelen.png"
+          alt="Geldersch Landschap & Kasteelen" width={222} height={120} />
+        <div>
+          <h1>LEGIONELLA en METERSTANDEN KASTEEL ROSENDAEL en ORANGERIE {year}</h1>
+          <p>
+            Opnamedatum: <strong>{date ? formatDateNL(date) : '________________'}</strong>
+            <span className="print-recorded-by">
+              Opgenomen door: {recordedBy.trim() || '________________________'}
+            </span>
+          </p>
+          <p className="print-subtitle">
+            Printlijst voor {MONTHS[month]} {year}, met sleutel en kleur per meetpunt.
+            Vorige stand is die van {MONTHS[prevMonth]} {prevYear}; x of ?? mag als er
+            niets te meten valt.
+          </p>
+        </div>
+      </div>
+      <table className="print-table print-table-jaarlijst">
+        <thead>
+          <tr>
+            <th>Meetpunt</th><th>Soort</th><th>k/w / eenheid</th><th>Sleutel</th>
+            <th>Meternr.</th><th>Vorige stand</th><th>Temperatuur / meterstand</th>
+          </tr>
+        </thead>
+        <tbody>
+          {SECTION_ORDER.flatMap((section) => {
+            const sectionPoints = points.filter((pt) => pt.jaarlijst_sectie === section);
+            if (sectionPoints.length === 0) return [];
+            return [
+              <tr className="print-group print-jaarlijst-sectie" key={`${section}-group`}
+                style={{ backgroundColor: SECTION_FILL[section] ?? '#fde9d9' }}>
+                <td colSpan={7}>{section}</td>
+              </tr>,
+              ...sectionPoints.map((pt) => {
+                const prev = readingForMonth(readings, pt, prevYear, prevMonth);
+                const kleur = pt.sleutelkleur?.trim().toLowerCase();
+                return (
+                  <tr key={pt.id}>
+                    <td>{pt.jaarlijst_naam}</td>
+                    <td className="print-unit" style={{ color: SOORT_COLOR[pt.jaarlijst_soort ?? ''] ?? undefined }}>
+                      {pt.jaarlijst_soort}
+                    </td>
+                    <td className="print-unit">{pt.jaarlijst_subsoort || pt.eenheid || ''}</td>
+                    <td>
+                      {(pt.sleutelnummer || pt.sleutelkleur) ? (
+                        <>
+                          {kleur ? <span className="key-dot" aria-hidden="true"
+                            style={{ backgroundColor: KEY_COLOR[kleur] ?? kleur }} /> : null}{' '}
+                          <span style={{ color: kleur ? (KEY_COLOR[kleur] ?? kleur) : undefined, fontWeight: 600 }}>
+                            {[pt.sleutelkleur, pt.sleutelnummer].filter(Boolean).join(' ')}
+                          </span>
+                        </>
+                      ) : '—'}
+                    </td>
+                    <td>{pt.jaarlijst_meternummer || ''}</td>
+                    <td className="print-unit">{prev ? cellText(prev) : '—'}</td>
+                    <td className="print-invul" />
+                  </tr>
+                );
+              }),
+            ];
+          })}
+        </tbody>
+      </table>
+      <p className="print-footer">
+        Na afloop de standen invoeren in de planner (tabblad Meterstanden, Jaarlijst
+        meterstanden). De GLK-export blijft zonder sleutels.
+      </p>
+    </section>
+  );
+}
+
 export default function JaarlijstSection({
   readings,
   meterPoints,
@@ -110,6 +197,18 @@ export default function JaarlijstSection({
     return [...set].sort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readings]);
+
+  function printList() {
+    document.body.classList.add('print-jaarlijst');
+    const cleanup = () => {
+      document.body.classList.remove('print-jaarlijst');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    // Terugval als afterprint niet vuurt (sommige mobiele browsers).
+    window.setTimeout(cleanup, 1000);
+  }
 
   async function save() {
     if (!supabase) return;
@@ -275,6 +374,7 @@ export default function JaarlijstSection({
   }
 
   return (
+    <>
     <section className="card">
       <h2>Jaarlijst meterstanden (GLK)</h2>
       <p className="muted">
@@ -363,7 +463,18 @@ export default function JaarlijstSection({
         <button type="button" className="btn" onClick={exportYear} disabled={exporting}>
           {exporting ? 'Bezig…' : `Exporteer jaarlijst ${year} (GLK-format)`}
         </button>
+        <button type="button" className="btn" onClick={printList}>
+          Print printlijst (met sleutels)
+        </button>
       </div>
+      <p className="muted">
+        De printlijst wordt uit de app gemaakt, met sleutel en kleur en de vorige stand
+        erbij; daar hoeft geen los bestand voor te worden geüpload. Kies in het
+        printvenster A4 liggend als dat niet vanzelf gebeurt.
+      </p>
     </section>
+    <PrintJaarlijst points={points} readings={readings} year={year} month={month}
+      date={date} recordedBy={recordedBy} />
+    </>
   );
 }
