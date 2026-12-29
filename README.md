@@ -115,7 +115,7 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   **Jaarlijst meterstanden (GLK)**: bovenaan het tabblad Meterstanden staat de
 jaarlijst in het format van de facilitaire afdeling van GLK
 (Noordvleugel/Kasteel/Orangerie/Kerk, 83 regels). Invoer per maand op
-telefoon/tablet (x of ?? mag), export als
+telefoon/tablet (x of ?? mag), met sleutel en kleur uit de maandlijst 2027 bij de opnameregels (eenmalig `supabase/sleutels-jaarlijst.sql`; GLK-export zonder sleutels), export als
 `Rosendael_meterstanden_jaarlijst_JJJJ.xlsx` in hetzelfde format; de lijst
 groeit elke maand verder. Eenmalig aanzetten met `supabase/jaarlijst.sql`
 (zet ook de standen van 2026 klaar).
@@ -446,6 +446,7 @@ supabase/admin.sql          beheerders voor bestaande projecten (eenmalig)
 supabase/meetpunten.sql     meetpunten-tabel voor bestaande projecten
 supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmalig)
 supabase/sleutelkleur.sql    sleutelkleur-kolom voor bestaande projecten (eenmalig, test + live)
+supabase/sleutels-jaarlijst.sql sleutels/kleur uit maandlijst 2027 bij jaarlijstpunten (eenmalig, live)
 supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders

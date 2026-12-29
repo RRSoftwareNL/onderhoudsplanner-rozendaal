@@ -28,6 +28,7 @@ const SECTION_FILL: Record<string, string> = {
   ORANGERIE: '#daeef3',
   KERK: '#e4dfec',
 };
+const KEY_COLOR: Record<string,string> = {rood:'#d32f2f',groen:'#2e7d32',zwart:'#212121',blauw:'#1565c0',oranje:'#ef6c00'};
 const SOORT_COLOR: Record<string, string> = {
   water: '#0070c0',
   verwarming: '#ff0000',
@@ -327,6 +328,7 @@ export default function JaarlijstSection({
                       {p.jaarlijst_soort}
                       {p.jaarlijst_subsoort ? ` ${p.jaarlijst_subsoort}` : ''}
                       {p.jaarlijst_meternummer ? ` · meternr. ${p.jaarlijst_meternummer}` : ''}
+                      {(p.sleutelnummer || p.sleutelkleur) ? <> · sleutel: {p.sleutelkleur ? <span aria-hidden="true" style={{display:'inline-block',width:10,height:10,borderRadius:'50%',background:KEY_COLOR[p.sleutelkleur.toLowerCase()] ?? '#888',marginRight:4,verticalAlign:'-1px'}} /> : null}{[p.sleutelkleur,p.sleutelnummer].filter(Boolean).join(' ')}</> : null}
                       {prev
                         ? ` · vorige: ${prev.waarde_tekst ?? formatNumberNL(prev.value)}`
                         : ''}
