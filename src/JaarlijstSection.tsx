@@ -77,7 +77,7 @@ function PrintJaarlijst({
         <img className="print-logo" src="/logo-geldersch-landschap-kasteelen.png"
           alt="Geldersch Landschap & Kasteelen" width={222} height={120} />
         <div>
-          <h1>LEGIONELLA en METERSTANDEN KASTEEL ROSENDAEL en ORANGERIE {year}</h1>
+          <h1>LEGIONELLA en METERSTANDEN KASTEEL ROSENDAEL, ORANGERIE en KERK {year}</h1>
           <p>
             Opnamedatum: <strong>{date ? formatDateNL(date) : '________________'}</strong>
             <span className="print-recorded-by">
