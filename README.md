@@ -93,6 +93,18 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   [`supabase/groeilijst.sql`](supabase/groeilijst.sql) in de SQL Editor,
   eerst in het testproject en daarna live (nieuwe installs krijgen de
   tabel al via `schema.sql`).
+- **Foto bij een klus**: bij elke werkzaamheid en elk groeilijst-item
+  kan één foto worden gezet (**📷 Foto toevoegen**, daarna vervangen of
+  weghalen; max 10 MB, JPG/PNG/WebP/GIF). De foto staat als miniatuur
+  op de kaart en opent groot bij aanklikken. Foto's staan in een
+  afgeschermde Supabase-opslag (bucket `klusfotos`, alleen ingelogde
+  teamleden); in de tabel staat alleen het pad (`photo_path`). Bij
+  inplannen van een groeilijst-item gaat de foto mee naar de
+  werkzaamheid; bij een terugkerende klus gaat de foto bewust niet mee
+  naar de volgende keer. Eenmalig aanzetten met
+  [`supabase/foto.sql`](supabase/foto.sql) in de SQL Editor (alleen
+  live; mag veilig opnieuw). Tot dat script is gedraaid werkt de
+  planner gewoon door, alleen foto toevoegen lukt dan nog niet.
 - **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), warmte
   (GJ), legionella doorspoelen (ja/nee, duur, watertemperatuur) en
   temperatuur (°C). Bestaande Supabase-projecten draaien eenmalig
@@ -452,6 +464,7 @@ supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmal
 supabase/sleutelkleur.sql    sleutelkleur-kolom voor bestaande projecten (eenmalig, test + live)
 supabase/sleutels-jaarlijst.sql sleutels/kleur uit maandlijst 2027 bij jaarlijstpunten (eenmalig, live)
 supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
+supabase/foto.sql           foto bij klussen/groeilijst: photo_path + bucket klusfotos (eenmalig, live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
 supabase/functions/invite-member/  Edge Function: teamlid uitnodigen (alleen beheerder)

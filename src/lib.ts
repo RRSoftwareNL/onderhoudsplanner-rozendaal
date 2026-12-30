@@ -49,6 +49,9 @@ export interface Task {
   status: TaskStatus;
   completed_at: string | null;
   completed_by: string | null;
+  // Pad van de klusfoto in bucket 'klusfotos' (supabase/foto.sql);
+  // ontbreekt tot dat script draait.
+  photo_path?: string | null;
 }
 
 export interface TaskAssignee {
@@ -72,6 +75,9 @@ export interface BacklogItem {
   created_by: string | null;
   created_by_name: string | null;
   created_at: string;
+  // Pad van de foto in bucket 'klusfotos' (supabase/foto.sql);
+  // ontbreekt tot dat script draait.
+  photo_path?: string | null;
 }
 
 export interface MeterPoint {

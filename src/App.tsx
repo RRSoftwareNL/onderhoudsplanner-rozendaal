@@ -373,7 +373,7 @@ function PrivacyFooter() {
               </button>
             </div>
             <p className="muted">
-              Laatst bijgewerkt: 28 december 2026. Dit is een praktische verklaring voor het
+              Laatst bijgewerkt: 30 december 2026. Dit is een praktische verklaring voor het
               onderhoudsteam van kasteel Rosendael, geen juridisch document.
             </p>
 
@@ -382,7 +382,8 @@ function PrivacyFooter() {
               Alleen wat nodig is om samen het onderhoud te plannen: je naam en e-mailadres
               voor je account, eventueel je telefoonnummer en rol als die in de teamlijst zijn
               ingevuld, en de inhoud van de planner zelf — werkzaamheden, wie een klus doet of
-              heeft afgerond, klussen op de groeilijst, meterstanden en legionella-controles,
+              heeft afgerond, klussen op de groeilijst, foto's die bij een klus of
+              groeilijst-item zijn gezet, meterstanden en legionella-controles,
               meetpunten en sleutelnummers. Je wachtwoord wordt door Supabase beveiligd
               bewaard; niemand van het team kan het zien.
             </p>
@@ -406,7 +407,9 @@ function PrivacyFooter() {
             <h3>Waar staan de gegevens?</h3>
             <ul>
               <li>
-                <strong>Supabase</strong> bewaart de database en de accounts. Onze projecten
+                <strong>Supabase</strong> bewaart de database, de accounts en de foto's bij
+                klussen en groeilijst-items (in een afgeschermde opslag die alleen ingelogde
+                teamleden kunnen zien). Onze projecten
                 staan in de EU-regio Ierland (eu-west-1). Supabase is verwerker met een
                 verwerkersovereenkomst en EU-contractclausules; database, accounts en
                 back-ups blijven in de gekozen regio. Technische logs en support kunnen
@@ -1079,6 +1082,158 @@ async function saveAssignees(taskId: string, memberIds: string[]) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Foto bij een klus of groeilijst-item (private bucket 'klusfotos').
+// De foto zelf staat in Supabase Storage; in de tabel staat alleen het pad
+// (photo_path, zie supabase/foto.sql). Tonen gaat via een tijdelijke
+// ondertekende link, zodat foto's alleen voor ingelogde teamleden zichtbaar
+// zijn. Tot foto.sql is gedraaid werkt de rest van de planner gewoon door;
+// alleen foto toevoegen lukt dan nog niet en dat meldt de knop netjes.
+// ---------------------------------------------------------------------------
+const PHOTO_BUCKET = 'klusfotos';
+const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+const PHOTO_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+function PhotoButton({
+  photoPath,
+  folder,
+  onSave,
+  onChanged,
+}: {
+  photoPath: string | null | undefined;
+  folder: string;
+  onSave: (path: string | null) => Promise<void>;
+  onChanged: () => Promise<void>;
+}) {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSignedUrl(null);
+    if (!supabase || !photoPath) return;
+    void supabase.storage
+      .from(PHOTO_BUCKET)
+      .createSignedUrl(photoPath, 3600)
+      .then(({ data, error }) => {
+        if (!cancelled && !error && data) setSignedUrl(data.signedUrl);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [photoPath]);
+
+  async function handleFile(file: File) {
+    if (!supabase) return;
+    if (!file.type.startsWith('image/')) {
+      window.alert('Kies een afbeelding als foto (bijvoorbeeld een JPG- of PNG-bestand).');
+      return;
+    }
+    const ext = PHOTO_TYPES[file.type];
+    if (!ext) {
+      window.alert(
+        "Alleen JPG-, PNG-, WebP- of GIF-foto's kunnen worden toegevoegd. " +
+          'Zet een HEIC-foto van een iPhone eerst om naar JPG.',
+      );
+      return;
+    }
+    if (file.size > PHOTO_MAX_BYTES) {
+      window.alert('Deze foto is groter dan 10 MB. Kies een kleinere foto.');
+      return;
+    }
+    setBusy(true);
+    const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from(PHOTO_BUCKET)
+        .upload(path, file, { contentType: file.type });
+      if (uploadError) throw uploadError;
+      try {
+        await onSave(path);
+      } catch (err) {
+        // Pad opslaan lukte niet (bijv. foto.sql nog niet gedraaid):
+        // het net geüploade bestand weer weghalen, niets half achterlaten.
+        await supabase.storage.from(PHOTO_BUCKET).remove([path]);
+        throw err;
+      }
+      // Vervangen gelukt: de oude foto mag weg.
+      if (photoPath && photoPath !== path) {
+        await supabase.storage.from(PHOTO_BUCKET).remove([photoPath]);
+      }
+      await onChanged();
+    } catch {
+      window.alert(
+        'Foto toevoegen lukt nog niet: de foto-opslag staat nog niet klaar. ' +
+          'Draai eenmalig supabase/foto.sql in de Supabase SQL Editor en probeer het daarna opnieuw.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removePhoto() {
+    if (!supabase || !photoPath) return;
+    if (!window.confirm('Foto bij deze klus verwijderen?')) return;
+    setBusy(true);
+    try {
+      await onSave(null);
+      await supabase.storage.from(PHOTO_BUCKET).remove([photoPath]);
+      await onChanged();
+    } catch (err) {
+      window.alert(friendlyError(err, 'Foto verwijderen mislukt.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="klusfoto-blok">
+      {photoPath && signedUrl && (
+        <a href={signedUrl} target="_blank" rel="noreferrer" title="Foto groot bekijken">
+          <img className="klusfoto" src={signedUrl} alt="Foto bij deze klus" />
+        </a>
+      )}
+      <div className="row klusfoto-knoppen">
+        <button
+          type="button"
+          className="btn btn-small"
+          disabled={busy}
+          onClick={() => inputRef.current?.click()}
+        >
+          {busy ? 'Bezig…' : photoPath ? '📷 Foto vervangen' : '📷 Foto toevoegen'}
+        </button>
+        {photoPath && (
+          <button
+            type="button"
+            className="btn btn-small btn-danger"
+            disabled={busy}
+            onClick={() => void removePhoto()}
+          >
+            Foto weg
+          </button>
+        )}
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void handleFile(file);
+        }}
+      />
+    </div>
+  );
+}
+
 function TaskCard({
   task,
   data,
@@ -1107,6 +1262,8 @@ function TaskCard({
         .eq('id', task.id);
       if (error) throw error;
       // Terugkerende klus automatisch opnieuw inplannen, zelfde groep mee.
+      // De foto (photo_path) gaat bewust niet mee: die hoort bij de
+      // afgeronde keer, de nieuwe klus begint zonder foto.
       const nextDate = nextRecurrenceDate(task);
       if (nextDate) {
         const { data: created, error: insertError } = await supabase
@@ -1219,6 +1376,19 @@ function TaskCard({
           {task.completed_by ? ` door ${task.completed_by}` : ''}
         </p>
       )}
+      <PhotoButton
+        photoPath={task.photo_path}
+        folder={`tasks/${task.id}`}
+        onSave={async (path) => {
+          if (!supabase) throw new Error('Supabase is niet gekoppeld.');
+          const { error } = await supabase
+            .from('tasks')
+            .update({ photo_path: path })
+            .eq('id', task.id);
+          if (error) throw error;
+        }}
+        onChanged={data.reload}
+      />
       <div className="row">
         {task.status === 'open' ? (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={complete}>
@@ -1664,7 +1834,16 @@ function BacklogCard({
             if (!supabase) return;
             const { data: created, error } = await supabase
               .from('tasks')
-              .insert({ ...taskPayload(form), status: 'open', created_by: session.user.id })
+              .insert({
+                ...taskPayload(form),
+                status: 'open',
+                created_by: session.user.id,
+                // Foto van de groeilijst mee naar de ingeplande klus.
+                // Alleen meesturen als er echt een foto is: zonder
+                // supabase/foto.sql bestaat de kolom nog niet en zou
+                // inplannen anders breken.
+                ...(item.photo_path ? { photo_path: item.photo_path } : {}),
+              })
               .select('id')
               .single();
             if (error) throw error;
@@ -1728,6 +1907,19 @@ function BacklogCard({
             : 'Ingepland — zie tabblad Planning.'}
         </p>
       )}
+      <PhotoButton
+        photoPath={item.photo_path}
+        folder={`backlog/${item.id}`}
+        onSave={async (path) => {
+          if (!supabase) throw new Error('Supabase is niet gekoppeld.');
+          const { error } = await supabase
+            .from('backlog_items')
+            .update({ photo_path: path })
+            .eq('id', item.id);
+          if (error) throw error;
+        }}
+        onChanged={data.reload}
+      />
       <div className="row">
         {item.status === 'open' && (
           <>
