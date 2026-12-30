@@ -1277,15 +1277,15 @@ function PhotoButton({
     }
   }
 
-  async function handleFiles(fileList: FileList) {
+  async function handleFiles(chosenFiles: File[]) {
     if (!supabase) return;
     const remaining = PHOTO_MAX_COUNT - displayPaths.length;
     if (remaining <= 0) {
       window.alert(`Er staan al ${PHOTO_MAX_COUNT} foto's bij deze klus; dat is het maximum.`);
       return;
     }
-    const files = Array.from(fileList).slice(0, remaining);
-    if (fileList.length > remaining) {
+    const files = chosenFiles.slice(0, remaining);
+    if (chosenFiles.length > remaining) {
       window.alert(
         `Er passen nog ${remaining} foto('s) bij deze klus (maximaal ${PHOTO_MAX_COUNT}). ` +
           'Alleen de eerste gekozen foto(\'s) worden toegevoegd.',
@@ -1330,8 +1330,9 @@ function PhotoButton({
       window.alert(
         message.includes('foto-3.sql')
           ? message
-          : 'Foto toevoegen lukt nog niet: de foto-opslag staat nog niet klaar. ' +
-              'Draai eenmalig supabase/foto-3.sql in de Supabase SQL Editor en probeer het daarna opnieuw.',
+          : 'Foto toevoegen mislukt.' +
+              (message ? ` Melding: ${message}` : '') +
+              ' Draai zo nodig eenmalig supabase/foto-3.sql in de Supabase SQL Editor.',
       );
     } finally {
       setBusy(false);
@@ -1424,9 +1425,13 @@ function PhotoButton({
         multiple
         hidden
         onChange={(e) => {
-          const files = e.target.files;
+          // Eerst kopiëren, dan pas leegmaken: e.target.files is een
+          // live FileList en wordt leeg zodra value wordt gewist.
+          // Anders verdwijnt de gekozen foto vóór de upload begint
+          // (Openen klikken deed dan zichtbaar niets).
+          const files = Array.from(e.target.files ?? []);
           e.target.value = '';
-          if (files && files.length > 0) void handleFiles(files);
+          if (files.length > 0) void handleFiles(files);
         }}
       />
       {openPhoto &&
