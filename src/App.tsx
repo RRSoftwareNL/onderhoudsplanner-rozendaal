@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Session } from '@supabase/supabase-js';
 import {
   initialAuthLinkFailed,
@@ -1172,6 +1173,7 @@ function PhotoButton({
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [openPhoto, setOpenPhoto] = useState<{ path: string; url: string } | null>(null);
+  const [openPhotoError, setOpenPhotoError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const pathsKey = photoPaths.join('\n');
 
@@ -1197,18 +1199,29 @@ function PhotoButton({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathsKey]);
 
-  async function openLargePhoto(path: string) {
-    // Niet in een nieuw tabblad openen: dat kan leeg blijven of worden
-    // geblokkeerd. Haal een verse ondertekende link op en toon de foto
-    // groot in de app zelf.
-    let url = signedUrls[path];
-    if (supabase) {
-      const { data } = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .createSignedUrl(path, 3600);
-      if (data?.signedUrl) url = data.signedUrl;
+  function openLargePhoto(path: string) {
+    // Open meteen met de link waarmee de thumbnail al zichtbaar is.
+    // Eerst wachten op een nieuwe ondertekende link maakte de klik op
+    // mobiel soms schijnbaar dood als dat verzoek traag was. Ververs de
+    // link daarna op de achtergrond voor het geval hij bijna verloopt.
+    const url = signedUrls[path];
+    if (!url) {
+      window.alert('De foto is nog aan het laden. Probeer het over een paar seconden opnieuw.');
+      return;
     }
-    if (url) setOpenPhoto({ path, url });
+    setOpenPhotoError(false);
+    setOpenPhoto({ path, url });
+    if (supabase) {
+      void supabase.storage
+        .from(PHOTO_BUCKET)
+        .createSignedUrl(path, 3600)
+        .then(({ data }) => {
+          if (data?.signedUrl) {
+            setSignedUrls((current) => ({ ...current, [path]: data.signedUrl }));
+          }
+        })
+        .catch(() => undefined);
+    }
   }
 
   async function handleFiles(fileList: FileList) {
@@ -1301,13 +1314,14 @@ function PhotoButton({
                   type="button"
                   className="klusfoto-open"
                   title={`Foto ${index + 1} groot bekijken`}
-                  onClick={() => void openLargePhoto(path)}
+                  onClick={() => openLargePhoto(path)}
                 >
                   <img
                     className="klusfoto"
                     src={signedUrls[path]}
                     alt={`Foto ${index + 1} bij deze klus`}
                   />
+                  <span className="klusfoto-groot-label">Foto groot</span>
                 </button>
               ) : (
                 <div className="klusfoto klusfoto-laden">Foto {index + 1} laden…</div>
@@ -1351,29 +1365,42 @@ function PhotoButton({
           if (files && files.length > 0) void handleFiles(files);
         }}
       />
-      {openPhoto && (
-        <div
-          className="klusfoto-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Foto groot bekijken"
-          onClick={() => setOpenPhoto(null)}
-        >
-          <button
-            type="button"
-            className="btn klusfoto-sluiten"
+      {openPhoto &&
+        createPortal(
+          <div
+            className="klusfoto-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Foto groot bekijken"
             onClick={() => setOpenPhoto(null)}
           >
-            Sluiten ✕
-          </button>
-          <img
-            className="klusfoto-groot"
-            src={openPhoto.url}
-            alt="Foto bij deze klus, groot"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
+            <button
+              type="button"
+              className="btn klusfoto-sluiten"
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenPhoto(null);
+              }}
+            >
+              Sluiten ✕
+            </button>
+            {openPhotoError ? (
+              <p className="klusfoto-fout">
+                De grote foto kon niet laden. Sluit dit scherm en probeer het opnieuw.
+              </p>
+            ) : (
+              <img
+                key={openPhoto.url}
+                className="klusfoto-groot"
+                src={openPhoto.url}
+                alt="Foto bij deze klus, groot"
+                onError={() => setOpenPhotoError(true)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
