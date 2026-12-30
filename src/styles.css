@@ -182,20 +182,45 @@ a {
   text-decoration: line-through;
 }
 
-/* Foto bij een klus of groeilijst-item */
+/* Foto's bij een klus of groeilijst-item (max. 3) */
 .klusfoto-blok {
   margin-top: 10px;
 }
 
+.klusfoto-teller {
+  margin: 0 0 6px;
+}
+
+.klusfoto-rij {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.klusfoto-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .klusfoto {
   display: block;
-  max-width: 160px;
-  max-height: 160px;
-  width: auto;
-  height: auto;
+  width: 120px;
+  height: 120px;
+  max-width: 40vw;
   border-radius: 10px;
   border: 1px solid var(--border);
   object-fit: cover;
+}
+
+.klusfoto-laden {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
 .klusfoto-knoppen {

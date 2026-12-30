@@ -49,8 +49,10 @@ export interface Task {
   status: TaskStatus;
   completed_at: string | null;
   completed_by: string | null;
-  // Pad van de klusfoto in bucket 'klusfotos' (supabase/foto.sql);
-  // ontbreekt tot dat script draait.
+  // Paden van de klusfoto's (max. 3) in bucket 'klusfotos'
+  // (supabase/foto-3.sql); ontbreekt tot dat script draait.
+  // photo_path is de oude enkele foto / eerste foto als terugval.
+  photo_paths?: string[] | null;
   photo_path?: string | null;
 }
 
@@ -75,8 +77,10 @@ export interface BacklogItem {
   created_by: string | null;
   created_by_name: string | null;
   created_at: string;
-  // Pad van de foto in bucket 'klusfotos' (supabase/foto.sql);
-  // ontbreekt tot dat script draait.
+  // Paden van de foto's (max. 3) in bucket 'klusfotos'
+  // (supabase/foto-3.sql); ontbreekt tot dat script draait.
+  // photo_path is de oude enkele foto / eerste foto als terugval.
+  photo_paths?: string[] | null;
   photo_path?: string | null;
 }
 

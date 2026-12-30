@@ -93,18 +93,27 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   [`supabase/groeilijst.sql`](supabase/groeilijst.sql) in de SQL Editor,
   eerst in het testproject en daarna live (nieuwe installs krijgen de
   tabel al via `schema.sql`).
-- **Foto bij een klus**: bij elke werkzaamheid en elk groeilijst-item
-  kan één foto worden gezet (**📷 Foto toevoegen**, daarna vervangen of
-  weghalen; max 10 MB, JPG/PNG/WebP/GIF). De foto staat als miniatuur
-  op de kaart en opent groot bij aanklikken. Foto's staan in een
-  afgeschermde Supabase-opslag (bucket `klusfotos`, alleen ingelogde
-  teamleden); in de tabel staat alleen het pad (`photo_path`). Bij
-  inplannen van een groeilijst-item gaat de foto mee naar de
-  werkzaamheid; bij een terugkerende klus gaat de foto bewust niet mee
-  naar de volgende keer. Eenmalig aanzetten met
-  [`supabase/foto.sql`](supabase/foto.sql) in de SQL Editor (alleen
-  live; mag veilig opnieuw). Tot dat script is gedraaid werkt de
-  planner gewoon door, alleen foto toevoegen lukt dan nog niet.
+- **Foto's bij een klus**: bij elke werkzaamheid en elk groeilijst-item
+  kunnen maximaal **3 foto's** worden gezet (**📷 Foto's toevoegen**;
+  meerdere bestanden tegelijk kiezen kan, de teller toont `x/3`, elke
+  foto heeft een eigen **Foto weg**-knop; max 10 MB per foto,
+  JPG/PNG/WebP/GIF). De foto's staan als miniaturen op de kaart en
+  openen groot bij aanklikken. Foto's staan in een afgeschermde
+  Supabase-opslag (bucket `klusfotos`, alleen ingelogde teamleden); in
+  de tabel staan alleen de paden (`photo_paths`, met `photo_path` als
+  eerste foto/terugval voor een bestaande enkele foto). Bij inplannen
+  van een groeilijst-item gaan alle foto's mee naar de werkzaamheid
+  (als eigen kopieën); bij een terugkerende klus gaan de foto's bewust
+  niet mee naar de volgende keer.
+  **Eenmalige SQL-stap (checklist):** draai
+  [`supabase/foto-3.sql`](supabase/foto-3.sql) één keer in de Supabase
+  SQL Editor (alleen live; idempotent, mag veilig opnieuw, en staat op
+  zichzelf — het oudere `supabase/foto.sql` hoeft niet eerst). Het
+  script zet een bestaande enkele foto over naar `photo_paths` en
+  dwingt in de database maximaal 3 foto's af. Tot dat script is
+  gedraaid werkt de planner gewoon door en blijft een bestaande enkele
+  foto zichtbaar; er past dan één foto bij een klus en een tweede of
+  derde foto lukt pas na het script.
 - **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), warmte
   (GJ), legionella doorspoelen (ja/nee, duur, watertemperatuur) en
   temperatuur (°C). Bestaande Supabase-projecten draaien eenmalig
@@ -464,7 +473,8 @@ supabase/sleutels.sql       sleutelnummer-kolom voor bestaande projecten (eenmal
 supabase/sleutelkleur.sql    sleutelkleur-kolom voor bestaande projecten (eenmalig, test + live)
 supabase/sleutels-jaarlijst.sql sleutels/kleur uit maandlijst 2027 bij jaarlijstpunten (eenmalig, live)
 supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
-supabase/foto.sql           foto bij klussen/groeilijst: photo_path + bucket klusfotos (eenmalig, live)
+supabase/foto.sql           oude enkele foto bij klussen/groeilijst (vervangen door foto-3.sql)
+supabase/foto-3.sql         max. 3 foto's bij klussen/groeilijst: photo_paths + bucket klusfotos (eenmalig, live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
 supabase/functions/invite-member/  Edge Function: teamlid uitnodigen (alleen beheerder)
@@ -500,7 +510,8 @@ verklaring voor het team, geen juridisch document.
 
 - **Welke gegevens**: naam en e-mailadres voor het account, eventueel
   telefoonnummer en rol in de teamlijst, en de inhoud van de planner
-  (werkzaamheden, groeilijst, meterstanden, meetpunten, sleutelnummers
+  (werkzaamheden, groeilijst, maximaal drie foto's per klus of
+  groeilijst-item, meterstanden, meetpunten, sleutelnummers
   en sleutelkleuren).
   Alleen voor de planning van het onderhoudsteam; geen verkoop, geen
   advertenties.
@@ -513,7 +524,9 @@ verklaring voor het team, geen juridisch document.
   blokkeert of verwijdert, kan niet inloggen of ingelogd blijven.
 - **Wie kan erbij**: alleen ingelogde teamleden zien alles; alleen
   beheerders beheren teamleden en meetpunten.
-- **Supabase** bewaart database en accounts in de EU-regio Ierland
+- **Supabase** bewaart database, accounts en de foto's bij klussen en
+  groeilijst-items (afgeschermde opslag, alleen ingelogde teamleden)
+  in de EU-regio Ierland
   (eu-west-1) en is verwerker met verwerkersovereenkomst en
   EU-contractclausules. Database, accounts en back-ups blijven in die
   regio; technische logs en support kunnen daarbuiten vallen.
