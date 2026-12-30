@@ -1171,6 +1171,7 @@ function PhotoButton({
 }) {
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [openPhoto, setOpenPhoto] = useState<{ path: string; url: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pathsKey = photoPaths.join('\n');
 
@@ -1195,6 +1196,20 @@ function PhotoButton({
     // pathsKey dekt de inhoud van photoPaths.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathsKey]);
+
+  async function openLargePhoto(path: string) {
+    // Niet in een nieuw tabblad openen: dat kan leeg blijven of worden
+    // geblokkeerd. Haal een verse ondertekende link op en toon de foto
+    // groot in de app zelf.
+    let url = signedUrls[path];
+    if (supabase) {
+      const { data } = await supabase.storage
+        .from(PHOTO_BUCKET)
+        .createSignedUrl(path, 3600);
+      if (data?.signedUrl) url = data.signedUrl;
+    }
+    if (url) setOpenPhoto({ path, url });
+  }
 
   async function handleFiles(fileList: FileList) {
     if (!supabase) return;
@@ -1282,18 +1297,18 @@ function PhotoButton({
           {photoPaths.map((path, index) => (
             <div className="klusfoto-item" key={path}>
               {signedUrls[path] ? (
-                <a
-                  href={signedUrls[path]}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  className="klusfoto-open"
                   title={`Foto ${index + 1} groot bekijken`}
+                  onClick={() => void openLargePhoto(path)}
                 >
                   <img
                     className="klusfoto"
                     src={signedUrls[path]}
                     alt={`Foto ${index + 1} bij deze klus`}
                   />
-                </a>
+                </button>
               ) : (
                 <div className="klusfoto klusfoto-laden">Foto {index + 1} laden…</div>
               )}
@@ -1336,6 +1351,29 @@ function PhotoButton({
           if (files && files.length > 0) void handleFiles(files);
         }}
       />
+      {openPhoto && (
+        <div
+          className="klusfoto-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto groot bekijken"
+          onClick={() => setOpenPhoto(null)}
+        >
+          <button
+            type="button"
+            className="btn klusfoto-sluiten"
+            onClick={() => setOpenPhoto(null)}
+          >
+            Sluiten ✕
+          </button>
+          <img
+            className="klusfoto-groot"
+            src={openPhoto.url}
+            alt="Foto bij deze klus, groot"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }

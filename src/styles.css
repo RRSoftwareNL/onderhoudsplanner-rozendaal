@@ -223,6 +223,10 @@ a {
   text-align: center;
 }
 
+.klusfoto-open { padding:0; border:0; background:none; cursor:pointer; }
+.klusfoto-overlay { position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; padding:16px; }
+.klusfoto-groot { max-width:96vw; max-height:92dvh; object-fit:contain; border-radius:8px; }
+.klusfoto-sluiten { position:absolute; top:14px; right:14px; }
 .klusfoto-knoppen {
   margin-top: 8px;
 }
