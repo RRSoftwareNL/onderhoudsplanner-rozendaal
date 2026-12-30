@@ -103,8 +103,8 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   de tabel staan alleen de paden (`photo_paths`, met `photo_path` als
   eerste foto/terugval voor een bestaande enkele foto). Bij inplannen
   van een groeilijst-item gaan alle foto's mee naar de werkzaamheid
-  (als eigen kopieën); bij een terugkerende klus gaan de foto's bewust
-  niet mee naar de volgende keer.
+  (als eigen kopieën); bij een terugkerende klus gaan de foto's ook
+  als eigen kopieën mee naar de volgende keer.
   **Eenmalige SQL-stap (checklist):** draai
   [`supabase/foto-3.sql`](supabase/foto-3.sql) één keer in de Supabase
   SQL Editor (alleen live; idempotent, mag veilig opnieuw, en staat op

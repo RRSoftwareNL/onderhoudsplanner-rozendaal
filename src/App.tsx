@@ -1159,6 +1159,34 @@ async function savePhotoPaths(
   throw error;
 }
 
+// Foto's als eigen kopieën naar een nieuwe klus kopiëren (groeilijst ->
+// klus en terugkerende klus -> volgende keer), zodat een foto later bij
+// de ene klus kan worden weggehaald zonder de andere te breken. Geeft de
+// nieuwe paden terug; bij een fout worden de al gemaakte kopieën weer
+// weggehaald en gaat de fout omhoog.
+async function copyPhotosToTask(sourcePaths: string[], taskId: string): Promise<string[]> {
+  if (!supabase) throw new Error('Supabase is niet gekoppeld.');
+  const copied: string[] = [];
+  try {
+    for (const sourcePath of sourcePaths.slice(0, PHOTO_MAX_COUNT)) {
+      const ext = sourcePath.split('.').pop() ?? '';
+      const destPath =
+        `tasks/${taskId}/${crypto.randomUUID()}.` +
+        (/^[a-z0-9]+$/i.test(ext) ? ext.toLowerCase() : 'jpg');
+      const { error } = await supabase.storage.from(PHOTO_BUCKET).copy(sourcePath, destPath);
+      if (error) throw error;
+      copied.push(destPath);
+    }
+    if (copied.length > 0) await savePhotoPaths('tasks', taskId, copied);
+    return copied;
+  } catch (err) {
+    if (copied.length > 0) {
+      await supabase.storage.from(PHOTO_BUCKET).remove(copied).catch(() => undefined);
+    }
+    throw err;
+  }
+}
+
 function PhotoButton({
   photoPaths,
   folder,
@@ -1441,8 +1469,8 @@ function TaskCard({
         .eq('id', task.id);
       if (error) throw error;
       // Terugkerende klus automatisch opnieuw inplannen, zelfde groep mee.
-      // De foto's (photo_paths/photo_path) gaan bewust niet mee: die
-      // horen bij de afgeronde keer, de nieuwe klus begint zonder foto's.
+      // De foto's gaan als eigen kopieën mee naar de volgende keer, zodat
+      // ze daar meteen zichtbaar zijn (Rob, 30 december 2026).
       const nextDate = nextRecurrenceDate(task);
       if (nextDate) {
         const { data: created, error: insertError } = await supabase
@@ -1466,6 +1494,7 @@ function TaskCard({
           .filter((a) => a.task_id === task.id)
           .map((a) => a.team_member_id);
         await saveAssignees(created.id as string, memberIds);
+        await copyPhotosToTask(effectivePhotoPaths(task), created.id as string);
       }
       await data.reload();
     } catch (err) {
@@ -2020,22 +2049,12 @@ function BacklogCard({
             // weggehaald zonder de andere te breken. Zonder
             // supabase/foto-3.sql slaat savePhotoPaths één foto op via
             // de oude photo_path-kolom.
-            const copiedPhotoPaths: string[] = [];
+            let copiedPhotoPaths: string[] = [];
             try {
-              for (const sourcePath of effectivePhotoPaths(item)) {
-                const ext = sourcePath.split('.').pop() ?? '';
-                const destPath =
-                  `tasks/${created.id as string}/${crypto.randomUUID()}.` +
-                  (/^[a-z0-9]+$/i.test(ext) ? ext.toLowerCase() : 'jpg');
-                const { error: copyError } = await supabase.storage
-                  .from(PHOTO_BUCKET)
-                  .copy(sourcePath, destPath);
-                if (copyError) throw copyError;
-                copiedPhotoPaths.push(destPath);
-              }
-              if (copiedPhotoPaths.length > 0) {
-                await savePhotoPaths('tasks', created.id as string, copiedPhotoPaths);
-              }
+              copiedPhotoPaths = await copyPhotosToTask(
+                effectivePhotoPaths(item),
+                created.id as string,
+              );
               await saveAssignees(created.id as string, form.memberIds);
               const { error: updateError } = await supabase
                 .from('backlog_items')
