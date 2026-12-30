@@ -278,8 +278,8 @@ export default function WeatherTab() {
       <button type="button" className="btn" disabled={busy} onClick={() => void ververs()}>
         {busy ? 'Bezig…' : 'Vernieuwen'}
       </button>
-      <a className="btn" href="https://meteowestervoort.nl/ochtendkrant.php" target="_blank" rel="noopener">
-        📰 Ochtendkrant
+      <a className="btn" href="https://meteowestervoort.nl/ochtendkrant-rosendaal.php" target="_blank" rel="noopener">
+        📰 Het weer voor vandaag
       </a>
     </div>
   );
