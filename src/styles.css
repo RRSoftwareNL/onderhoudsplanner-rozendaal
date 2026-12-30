@@ -1212,15 +1212,24 @@ code {
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
 }
 .weerkrant-masthead {
+  display: flex;
+  align-items: center;
+  gap: 18px;
   text-align: center;
   border-bottom: 4px double #1c1c1c;
   padding-bottom: 10px;
 }
 .weerkrant-masthead h1 {
+  flex: 1;
   font-size: 44px;
   margin: 0;
   letter-spacing: 0.5px;
   line-height: 1.1;
+}
+.weerkrant-logo {
+  width: min(230px, 36%);
+  height: auto;
+  flex: 0 0 auto;
 }
 .weerkrant-datum {
   display: flex;
@@ -1299,8 +1308,14 @@ code {
   .weerkrant-kolommen-twee {
     grid-template-columns: 1fr;
   }
+  .weerkrant-masthead {
+    gap: 10px;
+  }
   .weerkrant-masthead h1 {
-    font-size: 32px;
+    font-size: 30px;
+  }
+  .weerkrant-logo {
+    width: 38%;
   }
   .weerkrant-kop {
     font-size: 26px;
@@ -1319,6 +1334,9 @@ code {
   }
   body.print-weerkrant .weerkrant-masthead h1 {
     font-size: 30pt;
+  }
+  body.print-weerkrant .weerkrant-logo {
+    width: 52mm;
   }
   body.print-weerkrant .weerkrant-kop {
     font-size: 22pt;

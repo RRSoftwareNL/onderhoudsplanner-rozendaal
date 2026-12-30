@@ -352,6 +352,11 @@ function WeerKrant({
       <article className="weerkrant">
         <div className="weerkrant-masthead">
           <h1>Het weer voor vandaag</h1>
+          <img
+            className="weerkrant-logo"
+            src="/kasteel-logo.png"
+            alt="Contouren van Kasteel Rosendael"
+          />
         </div>
         <div className="weerkrant-datum">
           <span>{datumTekst}</span>
