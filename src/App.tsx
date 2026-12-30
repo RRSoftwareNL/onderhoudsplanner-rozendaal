@@ -1326,7 +1326,10 @@ function PhotoButton({
       }
       await onChanged();
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
+      // Supabase-fouten zijn geen Error-objecten maar hebben wel een
+      // message; friendlyError haalt die eruit, zodat bijv. een
+      // groeilijst-fout niet als generieke melding verdwijnt.
+      const message = friendlyError(err, '');
       window.alert(
         message.includes('foto-3.sql')
           ? message
@@ -1618,6 +1621,7 @@ function TaskCard({
         </p>
       )}
       <PhotoButton
+        key={task.id}
         photoPaths={effectivePhotoPaths(task)}
         folder={`tasks/${task.id}`}
         onSave={(paths) => savePhotoPaths('tasks', task.id, paths)}
@@ -2152,6 +2156,7 @@ function BacklogCard({
         </p>
       )}
       <PhotoButton
+        key={item.id}
         photoPaths={effectivePhotoPaths(item)}
         folder={`backlog/${item.id}`}
         onSave={(paths) => savePhotoPaths('backlog_items', item.id, paths)}
