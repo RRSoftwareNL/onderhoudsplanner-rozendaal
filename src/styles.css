@@ -1413,3 +1413,90 @@ code {
 .klusbestand-lijst { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .klusbestand-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .klusbestand-item a { font-weight: 600; overflow-wrap: anywhere; }
+
+/* Rustige, professionele vormgeving in de lijn van het interactieve
+   overzicht: crème papier, diep groen, goud accent en serif-koppen.
+   Alleen scherm; printlijsten en weerkrant blijven ongewijzigd. */
+@media screen {
+  :root {
+    --green: #1d4630;
+    --green-dark: #12301f;
+    --gold: #b98a2f;
+    --cream: #f6f1e7;
+    --paper: #fffdf8;
+    --ink: #26332a;
+    --muted: #687568;
+    --border: #ded4bf;
+  }
+  body {
+    background:
+      radial-gradient(1100px 420px at 50% -160px, rgba(185, 138, 47, 0.14), transparent 65%),
+      var(--cream);
+    line-height: 1.5;
+  }
+  h1, h2, .section-title, .toolbar h2, .card h2, .modal h2 {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--green-dark);
+  }
+  .hero {
+    background:
+      linear-gradient(90deg, rgba(18, 48, 31, 0.82), rgba(18, 48, 31, 0.52) 58%, rgba(18, 48, 31, 0.34)),
+      url('/kasteel-rozendaal.jpg') center 38% / cover no-repeat,
+      var(--green);
+    border-bottom: 3px solid var(--gold);
+  }
+  .hero-inner { max-width: 1040px; padding: 26px 20px 24px; }
+  .logo { border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.22); }
+  .hero-text h1 { color: #fff; font-size: clamp(1.55rem, 3.4vw, 2.15rem); line-height: 1.15; }
+  .hero-text p { color: #f3ead6; letter-spacing: 0.02em; }
+  .tabs, .content, .footer { max-width: 1040px; }
+  .tabs {
+    margin-top: 16px; padding: 8px; gap: 6px;
+    background: rgba(255, 253, 248, 0.88);
+    border: 1px solid var(--border); border-radius: 18px;
+    box-shadow: 0 8px 24px rgba(38, 51, 42, 0.07);
+  }
+  .tab { border-color: transparent; background: transparent; padding: 9px 15px; transition: background .15s, color .15s; }
+  .tab:hover { background: #eee5d2; }
+  .tab-active { background: var(--green); box-shadow: inset 0 -3px 0 var(--gold); }
+  .tab-active:hover { background: var(--green); }
+  .content { padding: 20px 16px 26px; }
+  .card, .stat, .modal {
+    background: var(--paper);
+    border-radius: 18px;
+    box-shadow: 0 8px 24px rgba(38, 51, 42, 0.06);
+  }
+  .card { padding: 20px; margin-bottom: 16px; }
+  .stat { border-top: 3px solid var(--gold); padding: 16px 8px 14px; }
+  .stat strong { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; }
+  .section-title { font-size: 1.45rem; margin: 28px 0 12px; }
+  .section-title::after {
+    content: ''; display: block; width: 54px; height: 3px;
+    margin-top: 7px; border-radius: 999px; background: var(--gold);
+  }
+  .btn { border-radius: 999px; padding: 9px 17px; background: var(--paper); transition: background .15s, border-color .15s; }
+  .btn:hover { background: #f1e9d8; }
+  .btn-primary { background: var(--green); }
+  .btn-primary:hover { background: var(--green-dark); }
+  .btn-ghost { background: rgba(255,255,255,0.14); }
+  .btn-ghost:hover { background: rgba(255,255,255,0.26); }
+  .form input, .form select, .form textarea, .toolbar input, .toolbar select,
+  .jaarlijst-rij input {
+    border-radius: 12px; background: #fff;
+  }
+  .form input:focus, .form select:focus, .form textarea:focus,
+  .toolbar input:focus, .toolbar select:focus, .jaarlijst-rij input:focus,
+  .btn:focus-visible, .tab:focus-visible, a:focus-visible {
+    outline: 3px solid rgba(185, 138, 47, 0.45); outline-offset: 2px;
+  }
+  .alert { border-radius: 14px; }
+  .badge { letter-spacing: 0.01em; }
+  .footer { border-top: 1px solid var(--border); padding-top: 16px; }
+  @media (max-width: 640px) {
+    .hero-inner { padding: 20px 16px; }
+    .tabs { margin-left: 10px; margin-right: 10px; border-radius: 16px; }
+    .card { padding: 16px; border-radius: 16px; }
+  }
+}
