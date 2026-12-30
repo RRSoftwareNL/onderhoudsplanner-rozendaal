@@ -217,7 +217,11 @@ Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   en zonmomenten. Wind in de voorspelling staat als term met
   windkracht in Beaufort en richting; de actuele meting toont ook
   km/u. Ververst bij openen, daarna elke 15 minuten, en direct met de
-  knop **Vernieuwen**. In hetzelfde tabblad staat ook de officiële
+  knop **Vernieuwen**. De knop **📰 Het weer voor vandaag** opent in de
+  app zelf een eigen ochtendkrant voor het onderhoudsteam, live gemaakt
+  uit dezelfde voorspelling voor Rozendaal (kop, dagdelen, morgen en deze
+  week), met printknop om alleen de krant op papier of als PDF te zetten.
+  In hetzelfde tabblad staat ook de officiële
   [Windy.com](https://www.windy.com/)-kaart rond Kasteel Rosendael, met
   laagknoppen **Wind**, **Regen** en **Temperatuur**; die laadt alleen
   als het tabblad Weer open is.

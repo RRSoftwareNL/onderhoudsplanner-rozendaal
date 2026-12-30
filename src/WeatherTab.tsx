@@ -234,10 +234,210 @@ function WindyKaart({ kop, kaart, sub }: { kop: React.CSSProperties; kaart: Reac
   );
 }
 
+// Eigen ochtendkrant voor het onderhoudsteam: "Het weer voor vandaag".
+// Staat helemaal in de app zelf (geen link naar de weersite) en wordt live
+// gemaakt uit dezelfde Open-Meteo-voorspelling voor Rozendaal als het
+// Weer-tabblad. Printen geeft alleen de krant op papier.
+function datumVol(isoDatum: string): string {
+  const d = new Date(`${isoDatum}T12:00:00`);
+  const namen = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
+  const maanden = [
+    'januari', 'februari', 'maart', 'april', 'mei', 'juni',
+    'juli', 'augustus', 'september', 'oktober', 'november', 'december',
+  ];
+  const s = `${namen[d.getDay()]} ${d.getDate()} ${maanden[d.getMonth()]} ${d.getFullYear()}`;
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function beeldKlein(code: number): string {
+  return beeld(code)[0].toLowerCase();
+}
+function windZin(kmh: number, graden: number): string {
+  const b = beaufort(kmh);
+  if (b === null) return 'De wind is onbekend.';
+  if (b === 0) return 'Het is vrijwel windstil.';
+  return `De wind is ${BFT_TERM[b]}, windkracht ${b} Beaufort uit ${RICHTINGEN_VOL[richtingIdx(graden)]}.`;
+}
+
+function WeerKrant({
+  data,
+  error,
+  busy,
+  onTerug,
+  onVervers,
+}: {
+  data: WeatherData | null;
+  error: string | null;
+  busy: boolean;
+  onTerug: () => void;
+  onVervers: () => void;
+}) {
+  function printKrant() {
+    document.body.classList.add('print-weerkrant');
+    const klaar = () => document.body.classList.remove('print-weerkrant');
+    window.addEventListener('afterprint', klaar, { once: true });
+    window.print();
+    // Terugval als afterprint niet vuurt (bijv. sommige mobiele browsers).
+    window.setTimeout(klaar, 1000);
+  }
+
+  const balk = (
+    <div className="toolbar screen-only">
+      <h2>Het weer voor vandaag</h2>
+      <button type="button" className="btn" onClick={onTerug}>
+        ← Terug naar Weer
+      </button>
+      <button type="button" className="btn" disabled={busy} onClick={onVervers}>
+        {busy ? 'Bezig…' : 'Vernieuwen'}
+      </button>
+      <button type="button" className="btn btn-primary" disabled={!data} onClick={printKrant}>
+        🖨 Print / bewaar als PDF
+      </button>
+    </div>
+  );
+
+  if (!data) {
+    return (
+      <>
+        {balk}
+        {error ? (
+          <p className="alert alert-error">{error}</p>
+        ) : (
+          <p className="muted">De krant wordt gemaakt uit de voorspelling voor Rozendaal…</p>
+        )}
+      </>
+    );
+  }
+
+  const nu = data.current;
+  const uur = data.hourly;
+  const dag = data.daily;
+  const datumTekst = datumVol(dag.time[0]);
+  const regen = dag.precipitation_sum[0] || 0;
+  const kans = dag.precipitation_probability_max[0];
+
+  let kop: string;
+  if (regen >= 5) kop = 'Regen beheerst de dag bij Kasteel Rosendael';
+  else if (regen >= 1) kop = 'Nat weer trekt over Kasteel Rosendael';
+  else if ((kans ?? 0) >= 50) kop = 'Buienkans boven Kasteel Rosendael';
+  else if (dag.weather_code[0] <= 1) kop = 'Zon maakt er een mooie dag van';
+  else kop = `Rustig en ${beeldKlein(dag.weather_code[0])} bij Kasteel Rosendael`;
+
+  function dagdeelTekst(van: number, tot: number, naam: string): string {
+    const idx: number[] = [];
+    for (let j = 0; j < uur.time.length; j++) {
+      if (uur.time[j].slice(0, 10) !== dag.time[0]) continue;
+      const h = parseInt(uur.time[j].slice(11, 13), 10);
+      if (h >= van && h < tot) idx.push(j);
+    }
+    if (!idx.length) return `${naam} valt buiten de voorspelling van vandaag.`;
+    const temps = idx.map((j) => uur.temperature_2m[j]);
+    const mm = idx.reduce((a, j) => a + (uur.precipitation[j] || 0), 0);
+    const kansMax = Math.max(...idx.map((j) => uur.precipitation_probability[j] ?? 0));
+    const natIdx = idx.find((j) => (uur.precipitation[j] || 0) > 0);
+    const windMax = Math.max(...idx.map((j) => uur.wind_speed_10m[j]));
+    const windIdx = idx.find((j) => uur.wind_speed_10m[j] === windMax) ?? idx[0];
+    let zin =
+      `${naam} wordt het ${natIdx === undefined ? 'overwegend droog' : beeldKlein(uur.weather_code[natIdx])}` +
+      ` bij ${rond(Math.min(...temps))} tot ${rond(Math.max(...temps))} graden.`;
+    zin += mm >= 0.2 ? ` Er valt circa ${eenDec(mm)} mm neerslag` : ' Neerslag blijft vrijwel uit';
+    if (kansMax) zin += ` (kans tot ${rond(kansMax)}%)`;
+    zin += `. ${windZin(windMax, uur.wind_direction_10m[windIdx])}`;
+    return zin;
+  }
+
+  return (
+    <>
+      {balk}
+      {error && <p className="alert alert-error screen-only">{error}</p>}
+      <article className="weerkrant">
+        <div className="weerkrant-masthead">
+          <h1>Het weer voor vandaag</h1>
+        </div>
+        <div className="weerkrant-datum">
+          <span>{datumTekst}</span>
+          <span>Kasteel Rosendael</span>
+        </div>
+        <div className="weerkrant-box">
+          Nu {eenDec(nu.temperature_2m)} °C en {beeldKlein(nu.weather_code)} · vandaag{' '}
+          {rond(dag.temperature_2m_min[0])} tot {rond(dag.temperature_2m_max[0])} °C ·{' '}
+          {windZin(dag.wind_speed_10m_max[0], dag.wind_direction_10m_dominant[0]).replace(/\.$/, '')} ·
+          zon {tijd(dag.sunrise[0]).replace(':', '.')}–{tijd(dag.sunset[0]).replace(':', '.')} uur
+        </div>
+        <h2 className="weerkrant-kop">{kop}</h2>
+        <p className="weerkrant-intro">
+          Kasteel Rosendael begint de dag met {beeldKlein(nu.weather_code)} bij{' '}
+          {eenDec(nu.temperature_2m)} graden.{' '}
+          {regen >= 0.2
+            ? `In totaal wordt circa ${eenDec(regen)} mm neerslag verwacht`
+            : 'Het blijft naar verwachting vrijwel droog'}
+          {kans !== null && kans !== undefined ? ` met een neerslagkans tot ${rond(kans)}%` : ''}. De
+          temperatuur loopt op naar {rond(dag.temperature_2m_max[0])} graden.{' '}
+          {windZin(dag.wind_speed_10m_max[0], dag.wind_direction_10m_dominant[0])}
+        </p>
+        <div className="weerkrant-kolommen">
+          <div>
+            <h3>Ochtend</h3>
+            <p>{dagdeelTekst(6, 12, 'Vanmorgen')}</p>
+          </div>
+          <div>
+            <h3>Middag</h3>
+            <p>{dagdeelTekst(12, 18, 'Vanmiddag')}</p>
+          </div>
+          <div>
+            <h3>Avond</h3>
+            <p>{dagdeelTekst(18, 24, 'Vanavond')}</p>
+          </div>
+        </div>
+        <div className="weerkrant-kolommen weerkrant-kolommen-twee">
+          <div>
+            <h3>Morgen</h3>
+            <p>
+              Morgen wordt het {beeldKlein(dag.weather_code[1])} bij{' '}
+              {rond(dag.temperature_2m_min[1])} tot {rond(dag.temperature_2m_max[1])} graden
+              {(dag.precipitation_sum[1] || 0) >= 0.2
+                ? ` met circa ${eenDec(dag.precipitation_sum[1])} mm neerslag`
+                : ' en vrijwel droog'}
+              . {windZin(dag.wind_speed_10m_max[1], dag.wind_direction_10m_dominant[1])}
+            </p>
+          </div>
+          <div>
+            <h3>Deze week</h3>
+            <table className="weerkrant-week">
+              <tbody>
+                {dag.time.slice(1, 8).map((iso, i) => (
+                  <tr key={iso}>
+                    <td>{dagNaam(iso, i + 1)}</td>
+                    <td>
+                      {beeldKlein(dag.weather_code[i + 1])}, {rond(dag.temperature_2m_min[i + 1])}–
+                      {rond(dag.temperature_2m_max[i + 1])}°C
+                      {(dag.precipitation_sum[i + 1] || 0) >= 0.2
+                        ? `, ${eenDec(dag.precipitation_sum[i + 1])} mm`
+                        : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="weerkrant-voet">
+          Voorspelling:{' '}
+          <a href="https://open-meteo.com/" target="_blank" rel="noopener">
+            Open-Meteo
+          </a>{' '}
+          voor Rozendaal (Kasteel Rosendael) · gemaakt op {datumTekst.toLowerCase()} · stand van{' '}
+          {tijd(nu.time)} uur
+        </div>
+      </article>
+    </>
+  );
+}
+
 export default function WeatherTab() {
   const [data, setData] = useState<WeatherData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [krantOpen, setKrantOpen] = useState(false);
   const busyRef = useRef(false);
 
   const ververs = useCallback(async () => {
@@ -278,11 +478,30 @@ export default function WeatherTab() {
       <button type="button" className="btn" disabled={busy} onClick={() => void ververs()}>
         {busy ? 'Bezig…' : 'Vernieuwen'}
       </button>
-      <a className="btn" href="https://meteowestervoort.nl/ochtendkrant-rosendaal.php" target="_blank" rel="noopener">
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          setKrantOpen(true);
+          window.scrollTo({ top: 0 });
+        }}
+      >
         📰 Het weer voor vandaag
-      </a>
+      </button>
     </div>
   );
+
+  if (krantOpen) {
+    return (
+      <WeerKrant
+        data={data}
+        error={error}
+        busy={busy}
+        onTerug={() => setKrantOpen(false)}
+        onVervers={() => void ververs()}
+      />
+    );
+  }
 
   if (!data) {
     return (
