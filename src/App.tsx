@@ -729,8 +729,14 @@ function usePlannerData(session: Session | null): PlannerData {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const reloadSeq = useRef(0);
   const reload = useCallback(async () => {
     if (!supabase) return;
+    // Alleen de laatst gestarte herlaadactie mag de gegevens zetten:
+    // realtime en een eigen verversing na bijv. foto-upload lopen vaak
+    // tegelijk, en een ouder antwoord dat later binnenkomt zou de net
+    // toegevoegde foto weer laten verdwijnen.
+    const seq = ++reloadSeq.current;
     const [prof, m, t, a, r, mp, bl] = await Promise.all([
       supabase
         .from('profiles')
@@ -750,6 +756,7 @@ function usePlannerData(session: Session | null): PlannerData {
         .select('*')
         .order('created_at', { ascending: false }),
     ]);
+    if (seq !== reloadSeq.current) return;
     // Ontbreekt de is_admin-kolom nog (admin.sql niet gedraaid), dan
     // blijft de planner werken, maar kan niemand teamleden of meetpunten
     // beheren tot een beheerder is aangewezen.
@@ -1137,19 +1144,29 @@ async function savePhotoPaths(
 ): Promise<void> {
   if (!supabase) throw new Error('Supabase is niet gekoppeld.');
   const capped = paths.slice(0, PHOTO_MAX_COUNT);
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from(table)
     .update({ photo_paths: capped, photo_path: capped[0] ?? null })
-    .eq('id', id);
-  if (!error) return;
+    .eq('id', id)
+    .select('id');
+  if (!error) {
+    // Een update die geen rij raakt (bijv. door toegangsregels) geeft
+    // geen fout; zonder deze controle lijkt de foto opgeslagen terwijl
+    // hij na verversen weer weg is.
+    if (!updated || updated.length === 0) {
+      throw new Error('Foto opslaan mislukt: de klus is niet bijgewerkt.');
+    }
+    return;
+  }
   if (isMissingPhotoPathsColumn(error)) {
     if (capped.length <= 1) {
-      const { error: fallbackError } = await supabase
+      const { data: fallbackUpdated, error: fallbackError } = await supabase
         .from(table)
         .update({ photo_path: capped[0] ?? null })
-        .eq('id', id);
-      if (!fallbackError) return;
-      throw fallbackError;
+        .eq('id', id)
+        .select('id');
+      if (!fallbackError && fallbackUpdated && fallbackUpdated.length > 0) return;
+      throw fallbackError ?? new Error('Foto opslaan mislukt: de klus is niet bijgewerkt.');
     }
     throw new Error(
       'Voor een tweede of derde foto moet eerst eenmalig supabase/foto-3.sql ' +
@@ -1202,28 +1219,36 @@ function PhotoButton({
   const [busy, setBusy] = useState(false);
   const [openPhoto, setOpenPhoto] = useState<{ path: string; url: string } | null>(null);
   const [openPhotoError, setOpenPhotoError] = useState(false);
+  // Net toegevoegde/verwijderde foto's meteen tonen, zonder te wachten
+  // op het herladen van alle gegevens: dat herladen loopt ook via
+  // realtime en een ouder antwoord kon de nieuwe foto weer verbergen,
+  // zodat een gekozen foto bij een geplande klus niet verscheen.
+  const [addedPaths, setAddedPaths] = useState<string[]>([]);
+  const [removedPaths, setRemovedPaths] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const pathsKey = photoPaths.join('\n');
+  const displayPaths = [...photoPaths, ...addedPaths.filter((path) => !photoPaths.includes(path))]
+    .filter((path) => !removedPaths.includes(path))
+    .slice(0, PHOTO_MAX_COUNT);
+  const pathsKey = displayPaths.join('\n');
 
   useEffect(() => {
     let cancelled = false;
-    setSignedUrls({});
-    if (!supabase || photoPaths.length === 0) return;
+    if (!supabase || displayPaths.length === 0) return;
     void supabase.storage
       .from(PHOTO_BUCKET)
-      .createSignedUrls(photoPaths, 3600)
+      .createSignedUrls(displayPaths, 3600)
       .then(({ data, error }) => {
         if (cancelled || error || !data) return;
         const urls: Record<string, string> = {};
         for (const item of data) {
           if (item.path && item.signedUrl && !item.error) urls[item.path] = item.signedUrl;
         }
-        setSignedUrls(urls);
+        setSignedUrls((current) => ({ ...current, ...urls }));
       });
     return () => {
       cancelled = true;
     };
-    // pathsKey dekt de inhoud van photoPaths.
+    // pathsKey dekt de inhoud van displayPaths.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathsKey]);
 
@@ -1254,7 +1279,7 @@ function PhotoButton({
 
   async function handleFiles(fileList: FileList) {
     if (!supabase) return;
-    const remaining = PHOTO_MAX_COUNT - photoPaths.length;
+    const remaining = PHOTO_MAX_COUNT - displayPaths.length;
     if (remaining <= 0) {
       window.alert(`Er staan al ${PHOTO_MAX_COUNT} foto's bij deze klus; dat is het maximum.`);
       return;
@@ -1291,7 +1316,8 @@ function PhotoButton({
         newPaths.push(path);
       }
       try {
-        await onSave([...photoPaths, ...newPaths]);
+        await onSave([...displayPaths, ...newPaths]);
+        setAddedPaths((current) => [...current, ...newPaths]);
       } catch (err) {
         // Paden opslaan lukte niet (bijv. foto-3.sql nog niet gedraaid):
         // de net geüploade bestanden weer weghalen, niets half achterlaten.
@@ -1317,7 +1343,9 @@ function PhotoButton({
     if (!window.confirm(`Foto ${index + 1} bij deze klus verwijderen?`)) return;
     setBusy(true);
     try {
-      await onSave(photoPaths.filter((p) => p !== path));
+      await onSave(displayPaths.filter((p) => p !== path));
+      setRemovedPaths((current) => [...current, path]);
+      setAddedPaths((current) => current.filter((p) => p !== path));
       await supabase.storage.from(PHOTO_BUCKET).remove([path]);
       await onChanged();
     } catch (err) {
@@ -1327,15 +1355,15 @@ function PhotoButton({
     }
   }
 
-  const full = photoPaths.length >= PHOTO_MAX_COUNT;
+  const full = displayPaths.length >= PHOTO_MAX_COUNT;
   return (
     <div className="klusfoto-blok">
       <p className="muted klusfoto-teller">
-        Foto&apos;s: {photoPaths.length}/{PHOTO_MAX_COUNT}
+        Foto&apos;s: {displayPaths.length}/{PHOTO_MAX_COUNT}
       </p>
-      {photoPaths.length > 0 && (
+      {displayPaths.length > 0 && (
         <div className="klusfoto-rij">
-          {photoPaths.map((path, index) => (
+          {displayPaths.map((path, index) => (
             <div className="klusfoto-item" key={path}>
               {signedUrls[path] ? (
                 <button
