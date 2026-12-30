@@ -1321,11 +1321,19 @@ function PhotoButton({
                     src={signedUrls[path]}
                     alt={`Foto ${index + 1} bij deze klus`}
                   />
-                  <span className="klusfoto-groot-label">Foto groot</span>
                 </button>
               ) : (
                 <div className="klusfoto klusfoto-laden">Foto {index + 1} laden…</div>
               )}
+              <button
+                type="button"
+                className="btn btn-small klusfoto-groot-knop"
+                disabled={!signedUrls[path]}
+                aria-label={`Foto ${index + 1} groot bekijken`}
+                onClick={() => openLargePhoto(path)}
+              >
+                🔍 Foto groot
+              </button>
               <button
                 type="button"
                 className="btn btn-small btn-danger"
