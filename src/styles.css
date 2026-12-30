@@ -1407,3 +1407,9 @@ code {
     text-decoration: none;
   }
 }
+
+/* Bestanden bij een klus of groeilijst-item (max. 3) */
+.klusbestand-blok { margin-top: 10px; }
+.klusbestand-lijst { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.klusbestand-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.klusbestand-item a { font-weight: 600; overflow-wrap: anywhere; }

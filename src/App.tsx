@@ -383,8 +383,8 @@ function PrivacyFooter() {
               Alleen wat nodig is om samen het onderhoud te plannen: je naam en e-mailadres
               voor je account, eventueel je telefoonnummer en rol als die in de teamlijst zijn
               ingevuld, en de inhoud van de planner zelf — werkzaamheden, wie een klus doet of
-              heeft afgerond, klussen op de groeilijst, maximaal drie foto's per klus of
-              groeilijst-item die daarbij zijn gezet, meterstanden en legionella-controles,
+              heeft afgerond, klussen op de groeilijst, maximaal drie foto's en drie bestanden (bijvoorbeeld een PDF) per
+              klus of groeilijst-item die daarbij zijn gezet, meterstanden en legionella-controles,
               meetpunten en sleutelnummers. Je wachtwoord wordt door Supabase beveiligd
               bewaard; niemand van het team kan het zien.
             </p>
@@ -408,7 +408,7 @@ function PrivacyFooter() {
             <h3>Waar staan de gegevens?</h3>
             <ul>
               <li>
-                <strong>Supabase</strong> bewaart de database, de accounts en de foto's bij
+                <strong>Supabase</strong> bewaart de database, de accounts en de foto's en bestanden bij
                 klussen en groeilijst-items (in een afgeschermde opslag die alleen ingelogde
                 teamleden kunnen zien). Onze projecten
                 staan in de EU-regio Ierland (eu-west-1). Supabase is verwerker met een
@@ -1477,6 +1477,273 @@ function PhotoButton({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Bestanden bij een klus of groeilijst-item (private bucket
+// 'klusbestanden', supabase/bestand.sql). Maximaal 3 bestanden, elk
+// maximaal 10 MB: PDF, Word, Excel, tekst of CSV. Alleen ingelogde
+// teamleden kunnen ze openen, via tijdelijke ondertekende links.
+// De oorspronkelijke bestandsnaam staat achter '__' in het pad, zodat
+// hij op de kaart getoond kan worden zonder extra tabel.
+// ---------------------------------------------------------------------------
+const ATTACHMENT_BUCKET = 'klusbestanden';
+const ATTACHMENT_MAX_COUNT = 3;
+const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+const ATTACHMENT_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+  csv: 'text/csv',
+};
+
+function effectiveAttachmentPaths(row: { attachment_paths?: string[] | null }): string[] {
+  return (row.attachment_paths ?? []).filter(Boolean).slice(0, ATTACHMENT_MAX_COUNT);
+}
+
+function attachmentName(path: string): string {
+  const base = path.split('/').pop() ?? path;
+  const idx = base.indexOf('__');
+  return idx >= 0 ? base.slice(idx + 2) : base;
+}
+
+async function saveAttachmentPaths(
+  table: 'tasks' | 'backlog_items',
+  id: string,
+  paths: string[],
+): Promise<void> {
+  if (!supabase) throw new Error('Supabase is niet gekoppeld.');
+  const capped = paths.slice(0, ATTACHMENT_MAX_COUNT);
+  const { data: updated, error } = await supabase
+    .from(table)
+    .update({ attachment_paths: capped })
+    .eq('id', id)
+    .select('id');
+  if (error) {
+    const message = friendlyError(error, '');
+    if (/attachment_paths/i.test(message)) {
+      throw new Error(
+        'Voor bestanden moet eerst eenmalig supabase/bestand.sql worden ' +
+          'gedraaid in de Supabase SQL Editor.',
+      );
+    }
+    throw error;
+  }
+  if (!updated || updated.length === 0) {
+    throw new Error('Bestand opslaan mislukt: de klus is niet bijgewerkt.');
+  }
+}
+
+// Bestanden als eigen kopieën naar een nieuwe klus (groeilijst -> klus
+// en terugkerende klus -> volgende keer), net als de foto's.
+async function copyAttachmentsToTask(sourcePaths: string[], taskId: string): Promise<string[]> {
+  if (!supabase) throw new Error('Supabase is niet gekoppeld.');
+  const copied: string[] = [];
+  try {
+    for (const sourcePath of sourcePaths.slice(0, ATTACHMENT_MAX_COUNT)) {
+      const destPath = `tasks/${taskId}/${crypto.randomUUID()}__${attachmentName(sourcePath)}`;
+      const { error } = await supabase.storage
+        .from(ATTACHMENT_BUCKET)
+        .copy(sourcePath, destPath);
+      if (error) throw error;
+      copied.push(destPath);
+    }
+    if (copied.length > 0) await saveAttachmentPaths('tasks', taskId, copied);
+    return copied;
+  } catch (err) {
+    if (copied.length > 0) {
+      await supabase.storage.from(ATTACHMENT_BUCKET).remove(copied).catch(() => undefined);
+    }
+    throw err;
+  }
+}
+
+function AttachmentButton({
+  attachmentPaths,
+  folder,
+  onSave,
+  onChanged,
+}: {
+  attachmentPaths: string[];
+  folder: string;
+  onSave: (paths: string[]) => Promise<void>;
+  onChanged: () => Promise<void>;
+}) {
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [addedPaths, setAddedPaths] = useState<string[]>([]);
+  const [removedPaths, setRemovedPaths] = useState<string[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const displayPaths = [
+    ...attachmentPaths,
+    ...addedPaths.filter((path) => !attachmentPaths.includes(path)),
+  ]
+    .filter((path) => !removedPaths.includes(path))
+    .slice(0, ATTACHMENT_MAX_COUNT);
+  const pathsKey = displayPaths.join('\n');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!supabase || displayPaths.length === 0) return;
+    void supabase.storage
+      .from(ATTACHMENT_BUCKET)
+      .createSignedUrls(displayPaths, 3600)
+      .then(({ data, error }) => {
+        if (cancelled || error || !data) return;
+        const urls: Record<string, string> = {};
+        for (const item of data) {
+          if (item.path && item.signedUrl && !item.error) urls[item.path] = item.signedUrl;
+        }
+        setSignedUrls((current) => ({ ...current, ...urls }));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathsKey]);
+
+  async function handleFiles(chosenFiles: File[]) {
+    if (!supabase) return;
+    const remaining = ATTACHMENT_MAX_COUNT - displayPaths.length;
+    if (remaining <= 0) {
+      window.alert(`Er staan al ${ATTACHMENT_MAX_COUNT} bestanden bij deze klus; dat is het maximum.`);
+      return;
+    }
+    const files = chosenFiles.slice(0, remaining);
+    if (chosenFiles.length > remaining) {
+      window.alert(
+        `Er passen nog ${remaining} bestand(en) bij deze klus (maximaal ${ATTACHMENT_MAX_COUNT}). ` +
+          'Alleen de eerste gekozen bestand(en) worden toegevoegd.',
+      );
+    }
+    for (const file of files) {
+      const ext = (file.name.split('.').pop() ?? '').toLowerCase();
+      if (!ATTACHMENT_TYPES[ext]) {
+        window.alert(
+          'Alleen PDF-, Word-, Excel-, tekst- of CSV-bestanden kunnen worden toegevoegd.',
+        );
+        return;
+      }
+      if (file.size > ATTACHMENT_MAX_BYTES) {
+        window.alert(`Het bestand "${file.name}" is groter dan 10 MB. Kies een kleiner bestand.`);
+        return;
+      }
+    }
+    setBusy(true);
+    const newPaths: string[] = [];
+    try {
+      for (const file of files) {
+        const ext = (file.name.split('.').pop() ?? '').toLowerCase();
+        const safeName =
+          file.name.replace(/[^\w.\- ]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) ||
+          `bestand.${ext}`;
+        const path = `${folder}/${crypto.randomUUID()}__${safeName}`;
+        const { error: uploadError } = await supabase.storage
+          .from(ATTACHMENT_BUCKET)
+          .upload(path, file, { contentType: ATTACHMENT_TYPES[ext] });
+        if (uploadError) throw uploadError;
+        newPaths.push(path);
+      }
+      try {
+        await onSave([...displayPaths, ...newPaths]);
+        setAddedPaths((current) => [...current, ...newPaths]);
+      } catch (err) {
+        await supabase.storage.from(ATTACHMENT_BUCKET).remove(newPaths);
+        throw err;
+      }
+      await onChanged();
+    } catch (err) {
+      const message = friendlyError(err, '');
+      window.alert(
+        message.includes('bestand.sql')
+          ? message
+          : 'Bestand toevoegen mislukt.' +
+              (message ? ` Melding: ${message}` : '') +
+              ' Draai zo nodig eenmalig supabase/bestand.sql in de Supabase SQL Editor.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeAttachment(path: string) {
+    if (!supabase) return;
+    if (!window.confirm(`Bestand "${attachmentName(path)}" bij deze klus verwijderen?`)) return;
+    setBusy(true);
+    try {
+      await onSave(displayPaths.filter((p) => p !== path));
+      setRemovedPaths((current) => [...current, path]);
+      setAddedPaths((current) => current.filter((p) => p !== path));
+      await supabase.storage.from(ATTACHMENT_BUCKET).remove([path]);
+      await onChanged();
+    } catch (err) {
+      window.alert(friendlyError(err, 'Bestand verwijderen mislukt.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const full = displayPaths.length >= ATTACHMENT_MAX_COUNT;
+  return (
+    <div className="klusbestand-blok">
+      <p className="muted klusfoto-teller">
+        Bestanden: {displayPaths.length}/{ATTACHMENT_MAX_COUNT}
+      </p>
+      {displayPaths.length > 0 && (
+        <ul className="klusbestand-lijst">
+          {displayPaths.map((path) => (
+            <li key={path} className="klusbestand-item">
+              {signedUrls[path] ? (
+                <a href={signedUrls[path]} target="_blank" rel="noreferrer">
+                  📄 {attachmentName(path)}
+                </a>
+              ) : (
+                <span className="muted">📄 {attachmentName(path)} (laden…)</span>
+              )}
+              <button
+                type="button"
+                className="btn btn-small btn-danger"
+                disabled={busy}
+                aria-label={`Bestand ${attachmentName(path)} verwijderen`}
+                onClick={() => void removeAttachment(path)}
+              >
+                Bestand weg
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="row klusfoto-knoppen">
+        <button
+          type="button"
+          className="btn btn-small"
+          disabled={busy || full}
+          onClick={() => inputRef.current?.click()}
+        >
+          {busy
+            ? 'Bezig…'
+            : full
+              ? `📎 Maximum van ${ATTACHMENT_MAX_COUNT} bestanden`
+              : '📎 Bestand toevoegen'}
+        </button>
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,application/pdf"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (files.length > 0) void handleFiles(files);
+        }}
+      />
+    </div>
+  );
+}
+
 function TaskCard({
   task,
   data,
@@ -1531,6 +1798,7 @@ function TaskCard({
           .map((a) => a.team_member_id);
         await saveAssignees(created.id as string, memberIds);
         await copyPhotosToTask(effectivePhotoPaths(task), created.id as string);
+        await copyAttachmentsToTask(effectiveAttachmentPaths(task), created.id as string);
       }
       await data.reload();
     } catch (err) {
@@ -1621,10 +1889,17 @@ function TaskCard({
         </p>
       )}
       <PhotoButton
-        key={task.id}
+        key={`foto-${task.id}`}
         photoPaths={effectivePhotoPaths(task)}
         folder={`tasks/${task.id}`}
         onSave={(paths) => savePhotoPaths('tasks', task.id, paths)}
+        onChanged={data.reload}
+      />
+      <AttachmentButton
+        key={`bestand-${task.id}`}
+        attachmentPaths={effectiveAttachmentPaths(task)}
+        folder={`tasks/${task.id}`}
+        onSave={(paths) => saveAttachmentPaths('tasks', task.id, paths)}
         onChanged={data.reload}
       />
       <div className="row">
@@ -2087,9 +2362,14 @@ function BacklogCard({
             // supabase/foto-3.sql slaat savePhotoPaths één foto op via
             // de oude photo_path-kolom.
             let copiedPhotoPaths: string[] = [];
+            let copiedAttachmentPaths: string[] = [];
             try {
               copiedPhotoPaths = await copyPhotosToTask(
                 effectivePhotoPaths(item),
+                created.id as string,
+              );
+              copiedAttachmentPaths = await copyAttachmentsToTask(
+                effectiveAttachmentPaths(item),
                 created.id as string,
               );
               await saveAssignees(created.id as string, form.memberIds);
@@ -2103,6 +2383,9 @@ function BacklogCard({
               // gemaakte taak weer weghalen.
               if (copiedPhotoPaths.length > 0) {
                 await supabase.storage.from(PHOTO_BUCKET).remove(copiedPhotoPaths);
+              }
+              if (copiedAttachmentPaths.length > 0) {
+                await supabase.storage.from(ATTACHMENT_BUCKET).remove(copiedAttachmentPaths);
               }
               await supabase.from('tasks').delete().eq('id', created.id as string);
               throw err;
@@ -2156,10 +2439,17 @@ function BacklogCard({
         </p>
       )}
       <PhotoButton
-        key={item.id}
+        key={`foto-${item.id}`}
         photoPaths={effectivePhotoPaths(item)}
         folder={`backlog/${item.id}`}
         onSave={(paths) => savePhotoPaths('backlog_items', item.id, paths)}
+        onChanged={data.reload}
+      />
+      <AttachmentButton
+        key={`bestand-${item.id}`}
+        attachmentPaths={effectiveAttachmentPaths(item)}
+        folder={`backlog/${item.id}`}
+        onSave={(paths) => saveAttachmentPaths('backlog_items', item.id, paths)}
         onChanged={data.reload}
       />
       <div className="row">

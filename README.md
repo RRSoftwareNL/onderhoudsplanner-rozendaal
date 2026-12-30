@@ -114,6 +114,21 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   gedraaid werkt de planner gewoon door en blijft een bestaande enkele
   foto zichtbaar; er past dan één foto bij een klus en een tweede of
   derde foto lukt pas na het script.
+- **Bestanden bij een klus**: bij elke werkzaamheid en elk
+  groeilijst-item kunnen maximaal **3 bestanden** worden gezet
+  (**📎 Bestand toevoegen**; PDF, Word, Excel, tekst of CSV, max
+  10 MB per bestand, teller `x/3`, elk bestand een eigen
+  **Bestand weg**-knop). Klikken op de bestandsnaam opent het bestand
+  in een nieuw tabblad. Bestanden staan in een afgeschermde
+  Supabase-opslag (bucket `klusbestanden`, alleen ingelogde
+  teamleden); in de tabel staan alleen de paden
+  (`attachment_paths`). Bij inplannen van een groeilijst-item en bij
+  een terugkerende klus gaan de bestanden als eigen kopieën mee.
+  **Eenmalige SQL-stap:** draai
+  [`supabase/bestand.sql`](supabase/bestand.sql) één keer in de
+  Supabase SQL Editor (alleen live; idempotent). Tot dat script is
+  gedraaid werkt de planner gewoon door; alleen een bestand
+  toevoegen lukt dan nog niet en de app meldt dat.
 - **Meterstanden**: gas (m³), elektriciteit (kWh), water (m³), warmte
   (GJ), legionella doorspoelen (ja/nee, duur, watertemperatuur) en
   temperatuur (°C). Bestaande Supabase-projecten draaien eenmalig
@@ -475,6 +490,7 @@ supabase/sleutels-jaarlijst.sql sleutels/kleur uit maandlijst 2027 bij jaarlijst
 supabase/groeilijst.sql     groeilijst-tabel voor bestaande projecten (eenmalig, test + live)
 supabase/foto.sql           oude enkele foto bij klussen/groeilijst (vervangen door foto-3.sql)
 supabase/foto-3.sql         max. 3 foto's bij klussen/groeilijst: photo_paths + bucket klusfotos (eenmalig, live)
+supabase/bestand.sql        max. 3 bestanden (PDF e.d.) bij klussen/groeilijst: attachment_paths + bucket klusbestanden (eenmalig, live)
 supabase/melding-nieuw-account.sql  melding bij nieuw account + e-mailstappen
 supabase/functions/notify-new-account/  Edge Function: mail alleen aan beheerders
 supabase/functions/invite-member/  Edge Function: teamlid uitnodigen (alleen beheerder)

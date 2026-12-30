@@ -54,6 +54,9 @@ export interface Task {
   // photo_path is de oude enkele foto / eerste foto als terugval.
   photo_paths?: string[] | null;
   photo_path?: string | null;
+  // Paden van bestanden (max. 3) in bucket 'klusbestanden'
+  // (supabase/bestand.sql); ontbreekt tot dat script draait.
+  attachment_paths?: string[] | null;
 }
 
 export interface TaskAssignee {
@@ -82,6 +85,9 @@ export interface BacklogItem {
   // photo_path is de oude enkele foto / eerste foto als terugval.
   photo_paths?: string[] | null;
   photo_path?: string | null;
+  // Paden van bestanden (max. 3) in bucket 'klusbestanden'
+  // (supabase/bestand.sql); ontbreekt tot dat script draait.
+  attachment_paths?: string[] | null;
 }
 
 export interface MeterPoint {
