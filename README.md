@@ -263,6 +263,8 @@ Bestaande standen importeer je met **Importeer meterstanden uit Excel**
   app zelf een eigen ochtendkrant voor het onderhoudsteam, live gemaakt
   uit dezelfde voorspelling voor Rozendaal (kop, dagdelen, morgen en deze
   week), met printknop om alleen de krant op papier of als PDF te zetten.
+  Bij opslaan als PDF stelt de browser als bestandsnaam
+  `Weer-Kasteel-Rosendael-<datum>.pdf` voor (datum als JJJJ-MM-DD).
   In hetzelfde tabblad staat ook de officiële
   [Windy.com](https://www.windy.com/)-kaart rond Kasteel Rosendael, met
   laagknoppen **Wind**, **Regen** en **Temperatuur**; die laadt alleen

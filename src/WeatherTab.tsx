@@ -271,7 +271,22 @@ function WeerKrant({
   onTerug: () => void;
   onVervers: () => void;
 }) {
+  // De browser gebruikt de paginatitel als voorgestelde bestandsnaam bij
+  // "Opslaan als PDF". Zolang de krant openstaat is de titel daarom
+  // Weer-Kasteel-Rosendael-<datum> (bijv. Weer-Kasteel-Rosendael-2026-12-31);
+  // bij teruggaan naar Weer komt de gewone app-titel terug.
+  const krantDatum = data?.daily.time[0];
+  useEffect(() => {
+    if (!krantDatum) return;
+    const oudeTitel = document.title;
+    document.title = `Weer-Kasteel-Rosendael-${krantDatum}`;
+    return () => {
+      document.title = oudeTitel;
+    };
+  }, [krantDatum]);
+
   function printKrant() {
+    if (krantDatum) document.title = `Weer-Kasteel-Rosendael-${krantDatum}`;
     document.body.classList.add('print-weerkrant');
     const klaar = () => document.body.classList.remove('print-weerkrant');
     window.addEventListener('afterprint', klaar, { once: true });
