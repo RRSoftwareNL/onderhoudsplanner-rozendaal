@@ -13,13 +13,14 @@ import {
   METER_UNITS,
   RECURRENCE_LABELS,
   addDaysISO,
-  firstThursdayOfMonth,
   formatDateNL,
   formatNumberNL,
   isFirstThursday,
-  lastReadingDay,
+  lastPlannedReadingDay,
   mondayOfWeek,
-  nextReadingDay,
+  plannedReadingDay,
+  plannedReadingDayFrom,
+  plannedReadingDayInMonth,
   nextRecurrenceDate,
   parseISODate,
   parseNumberInput,
@@ -30,6 +31,7 @@ import {
   type MeterKind,
   type MeterPoint,
   type MeterReading,
+  type PlannedReadingDay,
   type Priority,
   type Profile,
   type Recurrence,
@@ -267,10 +269,15 @@ function Header({
   session,
   isAdmin,
   onSignOut,
+  readingDate,
 }: {
   session: Session | null;
   isAdmin?: boolean;
   onSignOut?: () => void;
+  // Geplande opnamedatum uit de planning; alleen bekend na inloggen.
+  // Zonder planning tonen we geen datum, in plaats van een berekende
+  // 1e donderdag die door een aangepaste planning kan kloppen noch passen.
+  readingDate?: string;
 }) {
   return (
     <header className="hero">
@@ -303,7 +310,11 @@ function Header({
               month: 'long',
               year: 'numeric',
             })}
-            {' · '}eerstvolgende meteropname: {formatDateNL(nextReadingDay())}
+            {readingDate && (
+              <>
+                {' · '}eerstvolgende meteropname: {formatDateNL(readingDate)}
+              </>
+            )}
           </p>
         </div>
         {session && onSignOut && (
@@ -1923,6 +1934,42 @@ function TaskCard({
   );
 }
 
+// Tekst over de opnamedag, dynamisch uit de planning: staat de
+// meteropname-klus op een aangepaste datum, dan zegt de tekst dat,
+// in plaats van stug "alleen op de 1e donderdag" te blijven beweren.
+function readingDayIntroText(
+  planned: PlannedReadingDay,
+  label = 'Eerstvolgende opnamedag',
+): string {
+  if (planned.adjusted) {
+    return `De opname staat in de planning op ${formatDateNL(planned.date)} (aangepaste datum; normaal de 1e donderdag van de maand).`;
+  }
+  return `Alle opnames alleen op de 1e donderdag van de maand. ${label}: ${formatDateNL(planned.date)}.`;
+}
+
+function ReadingDayIntro({
+  planned,
+  label = 'Eerstvolgende opnamedag',
+}: {
+  planned: PlannedReadingDay;
+  label?: string;
+}) {
+  if (planned.adjusted) {
+    return (
+      <>
+        De opname staat in de planning op <strong>{formatDateNL(planned.date)}</strong>{' '}
+        (aangepaste datum; normaal de 1e donderdag van de maand).
+      </>
+    );
+  }
+  return (
+    <>
+      Alle opnames alleen op de 1e donderdag van de maand. {label}:{' '}
+      <strong>{formatDateNL(planned.date)}</strong>.
+    </>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Overzicht + Planning
 // ---------------------------------------------------------------------------
@@ -1934,8 +1981,8 @@ function OverviewTab({ data, session }: { data: PlannerData; session: Session })
   const coming = open.filter(
     (t) => t.due_date && t.due_date > today && t.due_date <= addDaysISO(today, 7),
   );
-  const nextDay = nextReadingDay();
-  const lastDay = lastReadingDay();
+  const plannedDay = plannedReadingDay(data.tasks);
+  const lastDay = lastPlannedReadingDay(data.tasks);
   const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
     (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === lastDay),
   );
@@ -1964,9 +2011,18 @@ function OverviewTab({ data, session }: { data: PlannerData; session: Session })
       <section className="card">
         <h2>Meteropname</h2>
         <p>
-          Alle opnames (gas, elektriciteit, water, warmte, legionella en temperatuur) gebeuren alleen op
-          de 1e donderdag van de maand. Eerstvolgende opnamedag:{' '}
-          <strong>{formatDateNL(nextDay)}</strong>.
+          Alle opnames (gas, elektriciteit, water, warmte, legionella en temperatuur) gebeuren
+          maandelijks, normaal op de 1e donderdag van de maand.{' '}
+          {plannedDay.adjusted ? (
+            <>
+              De opname staat in de planning op <strong>{formatDateNL(plannedDay.date)}</strong>{' '}
+              (aangepaste datum).
+            </>
+          ) : (
+            <>
+              Eerstvolgende opnamedag: <strong>{formatDateNL(plannedDay.date)}</strong>.
+            </>
+          )}
         </p>
         {missingKinds.length > 0 ? (
           <p className="alert alert-warn">
@@ -2849,10 +2905,19 @@ function previousReadingText(point: PrintMeasurementPoint): string {
   return `${formatNumberNL(r.value)} ${METER_UNITS[point.kind]} (${date})`;
 }
 
-function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReading[]; meterPoints: MeterPoint[] }) {
+function PrintMeasurementList({
+  readings,
+  meterPoints,
+  tasks,
+}: {
+  readings: MeterReading[];
+  meterPoints: MeterPoint[];
+  tasks: Task[];
+}) {
   const points = printMeasurementPoints(readings, meterPoints);
   const kinds = Object.keys(METER_LABELS) as MeterKind[];
-  const readingDay = nextReadingDay();
+  const plannedDay = plannedReadingDay(tasks);
+  const readingDay = plannedDay.date;
   return (
     <section className="print-sheet" aria-hidden="true">
       <div className="print-header">
@@ -2870,8 +2935,10 @@ function PrintMeasurementList({ readings, meterPoints }: { readings: MeterReadin
             <span className="print-recorded-by">Opgenomen door: ________________________</span>
           </p>
           <p className="print-subtitle">
-            Alle opnames op de 1e donderdag van de maand. Punten die niet aanwezig zijn:
-            doorstrepen.
+            {plannedDay.adjusted
+              ? 'Aangepaste opnamedatum uit de planning (normaal de 1e donderdag van de maand).'
+              : 'Alle opnames op de 1e donderdag van de maand.'}{' '}
+            Punten die niet aanwezig zijn: doorstrepen.
           </p>
         </div>
       </div>
@@ -3847,7 +3914,7 @@ function MeterstandenImportSection({
 
 function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
   const [kind, setKind] = useState<MeterKind>('gas');
-  const [date, setDate] = useState(lastReadingDay());
+  const [date, setDate] = useState(() => lastPlannedReadingDay(data.tasks));
   const [location, setLocation] = useState('');
   const [value, setValue] = useState('');
   const [flushed, setFlushed] = useState(true);
@@ -4030,9 +4097,8 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
       <section className="card">
         <h2>Laatste opname per soort</h2>
         <p className="muted">
-          Alle opnames alleen op de 1e donderdag van de maand. Eerstvolgende opnamedag:{' '}
-          <strong>{formatDateNL(nextReadingDay())}</strong>. Een stand van enkele weken oud is
-          normaal.
+          <ReadingDayIntro planned={plannedReadingDay(data.tasks)} /> Een stand van enkele weken
+          oud is normaal.
         </p>
         <LatestReadings data={data} />
       </section>
@@ -4068,12 +4134,17 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
               <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
             </label>
           </div>
-          {date && !isFirstThursday(date) && (
-            <p className="alert alert-warn">
-              Let op: {formatDateNL(date)} is geen 1e donderdag van de maand. Opslaan kan wel,
-              bijvoorbeeld bij een metervervanging of extra controle.
-            </p>
-          )}
+          {date &&
+            !isFirstThursday(date) &&
+            !data.tasks.some(
+              (t) => t.due_date === date && t.recurrence === 'monthly_first_thursday',
+            ) && (
+              <p className="alert alert-warn">
+                Let op: {formatDateNL(date)} is geen 1e donderdag van de maand en staat ook niet
+                als aangepaste opnamedatum in de planning. Opslaan kan wel, bijvoorbeeld bij een
+                metervervanging of extra controle.
+              </p>
+            )}
           <label>
             Meter / tappunt / meetplek
             <input
@@ -4232,7 +4303,7 @@ function MetersTab({ data, session }: { data: PlannerData; session: Session }) {
         )}
       </section>
     </div>
-    <PrintMeasurementList readings={data.readings} meterPoints={data.meterPoints} />
+    <PrintMeasurementList readings={data.readings} meterPoints={data.meterPoints} tasks={data.tasks} />
     </>
   );
 }
@@ -5163,8 +5234,12 @@ function buildWeekOverview(data: PlannerData, weekOffset = 0): string {
     .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
   const openUndated = openUndatedItems(data);
 
-  const nextDay = nextReadingDay(parseISODate(monday));
-  const lastDay = lastReadingDay(parseISODate(doneUntil));
+  const plannedDay =
+    weekOffset === 0
+      ? plannedReadingDay(data.tasks)
+      : plannedReadingDayFrom(data.tasks, monday);
+  const nextDay = plannedDay.date;
+  const lastDay = lastPlannedReadingDay(data.tasks, doneUntil);
   const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
     (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === lastDay),
   );
@@ -5230,13 +5305,14 @@ function buildWeekOverview(data: PlannerData, weekOffset = 0): string {
   lines.push('');
   lines.push('METERSTANDEN');
   lines.push(
-    `Alle opnames alleen op de 1e donderdag van de maand. ${
+    readingDayIntroText(
+      plannedDay,
       nextDay >= monday && nextDay <= sunday
         ? 'Opnamedag in deze week'
         : weekOffset === 0
           ? 'Eerstvolgende opnamedag'
-          : 'Eerstvolgende opnamedag vanaf deze week'
-    }: ${formatDateNL(nextDay)}.`,
+          : 'Eerstvolgende opnamedag vanaf deze week',
+    ),
   );
   for (const kind of Object.keys(METER_LABELS) as MeterKind[]) {
     lines.push(`- ${METER_LABELS[kind]}: ${readingSummary(data, kind)}`);
@@ -5261,7 +5337,8 @@ function buildMonthOverview(data: PlannerData, year: number, monthIndex: number)
     month: 'long',
     year: 'numeric',
   });
-  const readingDay = toISODate(firstThursdayOfMonth(year, monthIndex));
+  const plannedDay = plannedReadingDayInMonth(data.tasks, year, monthIndex);
+  const readingDay = plannedDay.date;
 
   const byDate = (a: Task, b: Task) =>
     (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.title.localeCompare(b.title);
@@ -5332,9 +5409,7 @@ function buildMonthOverview(data: PlannerData, year: number, monthIndex: number)
   }
   lines.push('');
   lines.push('METERSTANDEN');
-  lines.push(
-    `Alle opnames alleen op de 1e donderdag van de maand. Opnamedag deze maand: ${formatDateNL(readingDay)}.`,
-  );
+  lines.push(readingDayIntroText(plannedDay, 'Opnamedag deze maand'));
   lines.push(
     readingsThisMonth.length > 0
       ? `Opnames deze maand: ${readingsThisMonth.length}.`
@@ -5405,12 +5480,15 @@ function overviewSections(
       return doneDate >= doneStart && doneDate <= doneEnd;
     })
     .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''));
-  const readingDay =
+  const plannedDay =
     mode === 'week'
-      ? nextReadingDay(parseISODate(monday))
-      : toISODate(firstThursdayOfMonth(year, monthIndex));
+      ? weekOffset === 0
+        ? plannedReadingDay(data.tasks)
+        : plannedReadingDayFrom(data.tasks, monday)
+      : plannedReadingDayInMonth(data.tasks, year, monthIndex);
+  const readingDay = plannedDay.date;
   const missingDay =
-    mode === 'week' ? lastReadingDay(parseISODate(doneEnd)) : readingDay;
+    mode === 'week' ? lastPlannedReadingDay(data.tasks, doneEnd) : readingDay;
   const missingKinds = (Object.keys(METER_LABELS) as MeterKind[]).filter(
     (kind) => !data.readings.some((r) => r.kind === kind && r.reading_date === missingDay),
   );
@@ -5459,16 +5537,19 @@ function overviewSections(
           ? 'in de week ervoor en in die week'
           : 'in de week ervoor en in die week tot nu'
       : 'deze maand';
+  // Volledige zin, dynamisch uit de planning (aangepaste datum kan afwijken
+  // van de 1e donderdag); print- en mailversie zetten hier niets meer voor.
   const meterNote =
     mode === 'week'
-      ? `${
+      ? readingDayIntroText(
+          plannedDay,
           readingDay >= monday && readingDay <= sunday
             ? 'Opnamedag in deze week'
             : weekOffset === 0
               ? 'Eerstvolgende opnamedag'
-              : 'Eerstvolgende opnamedag vanaf deze week'
-        }: ${formatDateNL(readingDay)}.`
-      : `Opnamedag deze maand: ${formatDateNL(readingDay)}. ${
+              : 'Eerstvolgende opnamedag vanaf deze week',
+        )
+      : `${readingDayIntroText(plannedDay, 'Opnamedag deze maand')} ${
           readingsThisMonth.length > 0
             ? `Opnames deze maand: ${readingsThisMonth.length}.`
             : readingDay > today
@@ -5713,7 +5794,7 @@ function PrintOverview({
 
       <h2 className="print-section-title">Meterstanden</h2>
       <p className="print-note">
-        Alle opnames alleen op de 1e donderdag van de maand. {meterNote}
+        {meterNote}
         {missingNote && (
           <>
             {' '}
@@ -5931,7 +6012,7 @@ function buildOverviewHtml(
     <tbody>${doneRows}</tbody>
   </table>
   <h2 style="${sectionTitle}">Meterstanden</h2>
-  <p style="margin:0 0 7px;">Alle opnames alleen op de 1e donderdag van de maand. ${escapeHtml(meterNote)}${
+  <p style="margin:0 0 7px;">${escapeHtml(meterNote)}${
     missingNote ? ` <strong>${escapeHtml(missingNote)}</strong>` : ''
   }</p>
   <table style="${table}" cellpadding="0" cellspacing="0">
@@ -6386,6 +6467,7 @@ export default function App() {
       <Header
         session={session}
         isAdmin={data.isAdmin}
+        readingDate={data.loading ? undefined : plannedReadingDay(data.tasks).date}
         onSignOut={() => {
           void supabase?.auth.signOut();
         }}

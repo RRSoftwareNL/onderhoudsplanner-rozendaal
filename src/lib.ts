@@ -230,6 +230,113 @@ export function isFirstThursday(iso: string): boolean {
   return toISODate(firstThursdayOfMonth(d.getFullYear(), d.getMonth())) === iso;
 }
 
+// ---------------------------------------------------------------------------
+// Geplande meteropname: de planning is leidend, niet de kalenderregel.
+// Normaal valt de opname op de 1e donderdag, maar de datum van de
+// meteropname-klus kan in de planning zijn aangepast (bijv. verschoven).
+// Teksten over de opnamedag kijken daarom eerst naar die klus.
+// ---------------------------------------------------------------------------
+
+export interface PlannedReadingDay {
+  /** Datum van de (eerstvolgende) opname, yyyy-mm-dd. */
+  date: string;
+  /** True als de datum uit de planning komt, false bij de kalender-terugval. */
+  fromPlanning: boolean;
+  /** True als de geplande datum afwijkt van de 1e donderdag van die maand. */
+  adjusted: boolean;
+}
+
+/** Is dit de (terugkerende) meteropname-klus uit de planning? */
+export function isMeterReadingTask(task: Task): boolean {
+  if (task.recurrence === 'monthly_first_thursday') return true;
+  const title = task.title.toLocaleLowerCase('nl-NL');
+  return title.includes('meterstanden opnemen') || title.includes('meteropname');
+}
+
+function plannedFromDate(date: string): PlannedReadingDay {
+  return { date, fromPlanning: true, adjusted: !isFirstThursday(date) };
+}
+
+function openMeterTasks(tasks: Task[]): Task[] {
+  return tasks
+    .filter((t) => t.status === 'open' && t.due_date && isMeterReadingTask(t))
+    .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''));
+}
+
+/**
+ * Eerstvolgende geplande opnamedag: de vroegste open meteropname-klus
+ * (ook als die al te laat is). Staat er geen in de planning, dan geldt
+ * de gewone regel: de eerstvolgende 1e donderdag.
+ */
+export function plannedReadingDay(tasks: Task[]): PlannedReadingDay {
+  const next = openMeterTasks(tasks)[0];
+  if (next?.due_date) return plannedFromDate(next.due_date);
+  return { date: nextReadingDay(), fromPlanning: false, adjusted: false };
+}
+
+/**
+ * Geplande opnamedag gerekend vanaf een datum (voor het weekoverzicht):
+ * de eerste open meteropname-klus op of na `fromISO`, anders de
+ * eerstvolgende 1e donderdag vanaf die datum.
+ */
+export function plannedReadingDayFrom(tasks: Task[], fromISO: string): PlannedReadingDay {
+  const next = openMeterTasks(tasks).find((t) => (t.due_date ?? '') >= fromISO);
+  if (next?.due_date) return plannedFromDate(next.due_date);
+  return {
+    date: nextReadingDay(parseISODate(fromISO)),
+    fromPlanning: false,
+    adjusted: false,
+  };
+}
+
+/**
+ * Opnamedag in een gekozen maand (voor het maandoverzicht): de
+ * meteropname-klus die in die maand gepland staat/stond, anders de
+ * 1e donderdag van die maand.
+ */
+export function plannedReadingDayInMonth(
+  tasks: Task[],
+  year: number,
+  monthIndex: number,
+): PlannedReadingDay {
+  const monthStart = toISODate(new Date(year, monthIndex, 1));
+  const monthEnd = toISODate(new Date(year, monthIndex + 1, 0));
+  const inMonth = tasks
+    .filter(
+      (t) =>
+        t.due_date &&
+        t.due_date >= monthStart &&
+        t.due_date <= monthEnd &&
+        isMeterReadingTask(t),
+    )
+    .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''))[0];
+  if (inMonth?.due_date) return plannedFromDate(inMonth.due_date);
+  return {
+    date: toISODate(firstThursdayOfMonth(year, monthIndex)),
+    fromPlanning: false,
+    adjusted: false,
+  };
+}
+
+/**
+ * Laatste opnamedag die al geweest is, volgens de planning: de laatste
+ * meteropname-klus met een datum tot en met `upToISO`, als die in de
+ * buurt ligt van de gewone 1e donderdag (aangepaste datum). Anders de
+ * gewone laatste 1e donderdag. Zo klopt ook de controle op ontbrekende
+ * opnames als de datum een keer verschoven was.
+ */
+export function lastPlannedReadingDay(tasks: Task[], upToISO = todayISO()): string {
+  const fallback = lastReadingDay(parseISODate(upToISO));
+  const last = tasks
+    .filter((t) => t.due_date && t.due_date <= upToISO && isMeterReadingTask(t))
+    .sort((a, b) => (b.due_date ?? '').localeCompare(a.due_date ?? ''))[0];
+  if (!last?.due_date) return fallback;
+  const diffDays = Math.abs(
+    (parseISODate(last.due_date).getTime() - parseISODate(fallback).getTime()) / 86400000,
+  );
+  return diffDays <= 21 ? last.due_date : fallback;
+}
+
 /** Volgende datum voor een terugkerende klus, gerekend vanaf de huidige datum. */
 export function nextRecurrenceDate(task: Task): string | null {
   if (task.recurrence === 'none') return null;

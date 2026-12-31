@@ -135,10 +135,16 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   [`supabase/warmte.sql`](supabase/warmte.sql) om warmte in de database
   toe te staan (eerst in het testproject, daarna live; nieuwe installs
   krijgen dit al via `schema.sql`).
-  Alles wordt alleen opgenomen op de **1e donderdag van de maand**; de app
-  toont de eerstvolgende opnamedag, waarschuwt als de opname van de
-  afgelopen 1e donderdag ontbreekt en rekent het verbruik sinds de vorige
-  stand op dezelfde plek uit. Komma-invoer werkt (bijv. `61,5`).
+  Alles wordt maandelijks opgenomen, normaal op de **1e donderdag van de
+  maand**. De planning is daarbij leidend: staat de meteropname-klus in de
+  planning op een aangepaste datum, dan tonen de kop, het overzicht, dit
+  tabblad, de opnamelijst en het week-/maandoverzicht die geplande datum
+  (met vermelding dat het een aangepaste datum is), in plaats van de
+  berekende 1e donderdag. Staat er geen meteropname-klus in de planning,
+  dan geldt de gewone 1e-donderdagregel. De app waarschuwt als de opname
+  van de afgelopen (geplande) opnamedag ontbreekt en rekent het verbruik
+  sinds de vorige stand op dezelfde plek uit. Komma-invoer werkt
+  (bijv. `61,5`).
   Met de knop **Exporteer naar Excel** in dit tabblad download je alle
   opnames als `.xlsx`-bestand
   (`meterstanden-kasteel-rozendaal-JJJJ-MM-DD.xlsx`), gesorteerd op datum
