@@ -4612,7 +4612,7 @@ function InviteMemberSection({ data }: { data: PlannerData }) {
   );
 }
 
-// Medebeheerder maken of beheerdersrechten afnemen, altijd met bevestiging.
+// Medebeheerder maken of beheerdersrechten intrekken, altijd met bevestiging.
 // Geeft true terug als er echt iets is gewijzigd.
 async function confirmToggleAdmin(profile: Profile, label?: string): Promise<boolean> {
   if (!supabase) return false;
@@ -4620,7 +4620,7 @@ async function confirmToggleAdmin(profile: Profile, label?: string): Promise<boo
   const who = label ?? profile.email;
   const question = makeAdmin
     ? `${who} medebeheerder maken? Een beheerder kan teamleden en meetpunten toevoegen, wijzigen en verwijderen, en andere beheerders aanwijzen.`
-    : `Beheerdersrechten van ${who} afnemen? Daarna kan dit account teamleden en meetpunten alleen nog bekijken.`;
+    : `Beheerdersrechten van ${who} intrekken? Daarna kan dit account teamleden en meetpunten alleen nog bekijken.`;
   if (!window.confirm(question)) return false;
   const { error: err } = await supabase
     .from('profiles')
@@ -4664,7 +4664,7 @@ function BeheerdersSection({ data, session }: { data: PlannerData; session: Sess
         Alleen beheerders kunnen teamleden en meetpunten toevoegen, wijzigen of verwijderen.
         Werkzaamheden en meterstanden kan iedereen met een account bewerken. Hieronder zie je
         alle accounts; als beheerder kun je iemand beheerder maken of de beheerdersrechten
-        afnemen. De laatste beheerder kan zichzelf niet degraderen.
+        intrekken. De laatste beheerder kan zichzelf niet degraderen.
       </p>
       {error && <p className="alert alert-error">{error}</p>}
       {ok && <p className="alert alert-ok">{ok}</p>}
@@ -4702,7 +4702,7 @@ function BeheerdersSection({ data, session }: { data: PlannerData; session: Sess
                     {busyId === profile.id
                       ? 'Bezig…'
                       : profile.is_admin
-                        ? 'Beheerdersrechten afnemen'
+                        ? 'Beheerdersrechten intrekken'
                         : 'Maak medebeheerder'}
                   </button>
                 </div>
@@ -5011,7 +5011,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
                         {adminBusyId === member.id
                           ? 'Bezig…'
                           : memberProfile.is_admin
-                            ? 'Beheerdersrechten afnemen'
+                            ? 'Beheerdersrechten intrekken'
                             : 'Maak medebeheerder'}
                       </button>
                     )}

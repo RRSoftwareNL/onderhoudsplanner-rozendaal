@@ -35,7 +35,7 @@ Repository: `github.com/RRSoftwareNL/onderhoudsplanner-rozendaal` (persoonlijk G
   account kan alles bekijken en werkzaamheden en meterstanden bewerken.
   Een beheerder herken je aan de badge **Beheerder**; in het tabblad
   Team kan een beheerder een teamlid **medebeheerder** maken of de
-  beheerdersrechten weer afnemen (met bevestiging), zowel op de kaart
+  beheerdersrechten weer intrekken (met bevestiging), zowel op de kaart
   van het teamlid zelf als in de sectie **Beheerders** met alle
   accounts. Dat kan alleen als het teamlid een account heeft met
   hetzelfde e-mailadres; nodig hem of haar anders eerst uit met de
