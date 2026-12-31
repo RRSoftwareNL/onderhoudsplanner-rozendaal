@@ -4727,6 +4727,9 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
   const [inviteBusyId, setInviteBusyId] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const editFormRef = useRef<HTMLElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const adminCount = data.profiles.filter((profile) => profile.is_admin).length;
 
   async function toggleMemberAdmin(member: TeamMember, profile: Profile) {
@@ -4785,6 +4788,15 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
     setRole(member.role ?? '');
     setEmail(member.email ?? '');
     setPhone(member.phone ?? '');
+    setError(null);
+    setSavedMessage(null);
+    // Het bewerkformulier staat boven de lange teamlijst. Zonder scrollen
+    // lijkt klikken op Bewerken niets te doen, omdat het ingevulde
+    // formulier buiten beeld staat.
+    window.requestAnimationFrame(() => {
+      editFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      nameInputRef.current?.focus({ preventScroll: true });
+    });
   }
 
   function reset() {
@@ -4800,6 +4812,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
     if (!supabase) return;
     setBusy(true);
     setError(null);
+    setSavedMessage(null);
     try {
       const payload = {
         name: name.trim(),
@@ -4807,11 +4820,27 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
         email: email.trim() || null,
         phone: phone.trim() || null,
       };
-      const { error: err } = editingId
-        ? await supabase.from('team_members').update(payload).eq('id', editingId)
-        : await supabase.from('team_members').insert(payload);
+      const wasEditing = Boolean(editingId);
+      const { data: savedRows, error: err } = editingId
+        ? await supabase
+            .from('team_members')
+            .update(payload)
+            .eq('id', editingId)
+            .select('id')
+        : await supabase.from('team_members').insert(payload).select('id');
       if (err) throw err;
+      // Een update die door rechten geen rij raakt geeft in Supabase geen
+      // fout terug. Controleer daarom echt dat er een rij is opgeslagen,
+      // in plaats van stil het formulier leeg te maken.
+      if (!savedRows || savedRows.length === 0) {
+        throw new Error(
+          'Het teamlid is niet opgeslagen. Controleer of je als beheerder bent ingelogd en probeer het opnieuw.',
+        );
+      }
       reset();
+      setSavedMessage(
+        wasEditing ? `Wijzigingen voor ${payload.name} zijn opgeslagen.` : `${payload.name} is toegevoegd.`,
+      );
       await data.reload();
     } catch (err) {
       setError(friendlyError(err, 'Opslaan mislukt.'));
@@ -4828,8 +4857,18 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
       )
     )
       return;
-    const { error: err } = await supabase.from('team_members').delete().eq('id', member.id);
-    if (err) window.alert(friendlyError(err, 'Verwijderen mislukt.'));
+    const { data: deletedRows, error: err } = await supabase
+      .from('team_members')
+      .delete()
+      .eq('id', member.id)
+      .select('id');
+    if (err) {
+      window.alert(friendlyError(err, 'Verwijderen mislukt.'));
+    } else if (!deletedRows || deletedRows.length === 0) {
+      window.alert(
+        'Het teamlid is niet verwijderd. Controleer of je als beheerder bent ingelogd en probeer het opnieuw.',
+      );
+    }
     await data.reload();
   }
 
@@ -4848,8 +4887,8 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
         </section>
       )}
       {data.isAdmin && (
-      <section className="card">
-        <h2>{editingId ? 'Teamlid bewerken' : 'Teamlid toevoegen'}</h2>
+      <section className="card" ref={editFormRef}>
+        <h2>{editingId ? `Teamlid bewerken: ${name}` : 'Teamlid toevoegen'}</h2>
         <p className="muted">
           E-mailadres en telefoonnummer zijn optioneel. Contactgegevens zijn alleen zichtbaar
           voor ingelogde teamleden; deel ze niet buiten het team.
@@ -4858,7 +4897,12 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
           <div className="grid-2">
             <label>
               Naam *
-              <input required value={name} onChange={(e) => setName(e.target.value)} />
+              <input
+                ref={nameInputRef}
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </label>
             <label>
               Rol
@@ -4878,6 +4922,7 @@ function TeamTab({ data, session }: { data: PlannerData; session: Session }) {
             </label>
           </div>
           {error && <p className="alert alert-error">{error}</p>}
+          {savedMessage && <p className="alert alert-ok">{savedMessage}</p>}
           <div className="row">
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? 'Bezig…' : editingId ? 'Wijzigingen opslaan' : 'Toevoegen'}
